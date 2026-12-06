@@ -1,35 +1,26 @@
 # TODO
 
-Pendientes e ideas. Los requerimientos formales están en `REQUIREMENTS.md` (R-xx).
+Pendientes y lo ya hecho. Los requerimientos formales están en `REQUIREMENTS.md` (R-xx).
 
-## Ideas / a futuro
+## Pendiente
 
-- [ ] **Logos de cada activo.** Mostrar el logo real en `AssetAvatar` en lugar de las iniciales. Hay que investigar las fuentes:
-  - acciones de EE. UU.: Finnhub `stock/profile2` trae el campo `logo`;
-  - cripto: CoinGecko trae `image` en `coins/markets`;
-  - BVL: probablemente no hay fuente, así que se dejan las iniciales.
+Lo pendiente está en los [issues de GitHub](https://github.com/ludk17/stock-tracker/issues):
 
-  Los logos se guardan en caché local y, si no hay logo, se muestran las iniciales.
-
-## UI (pulido)
-
-- [ ] Registrar operación: mostrar la nota en la línea de tiempo del detalle.
-- [ ] Registrar operación: editar y borrar movimientos (R-43).
-- [ ] Operaciones de cash: depósito, retiro y cambio de moneda (R-20 a R-23), en su propia pantalla.
-- [ ] Detalle de activo: decidir si en un activo en PEN también se muestra el equivalente en USD.
-- [ ] Pulir la pantalla Portafolio en el iPhone: espaciados, tamaños y alto del gráfico.
-
-## Pendiente de la fase 1
-
-- [ ] Editar y borrar movimientos (R-43), incluidos los de cash.
-- [ ] Renombrar y archivar portafolios (R-10).
-- [ ] Moneda de visualización USD/PEN (R-09). Hoy todo se muestra en USD.
-- [ ] Alta manual de activos y precio manual (R-33), sobre todo para la BVL.
-- [ ] Historial de movimientos con filtros (R-24), incluidos los de cash.
-- [ ] Exportar a CSV y respaldar o restaurar la base (R-80, R-03).
-- [ ] Pestaña **Buscar**: reusar el picker de la lupa (hoy sigue como placeholder).
-- [ ] Avisar cuando un precio está desactualizado (R-61). Hoy se muestra la hora de actualización y los errores por mercado.
-- [ ] Feriados de EE. UU. y la BVL en `MarketHours` (hoy solo fines de semana).
+- [ ] #1 Editar y borrar movimientos (R-43), incluidos los de cash.
+- [ ] #2 Mostrar la nota del movimiento en la línea de tiempo del detalle.
+- [ ] #3 Detalle de activo en PEN: decidir si también se muestra el equivalente en USD.
+- [ ] #4 Pulir la pantalla Portafolio en el iPhone.
+- [ ] #5 Editar, archivar y eliminar portafolios (R-10).
+- [ ] #6 Moneda de visualización USD/PEN (R-09).
+- [ ] #7 Alta manual de activos y precio manual (R-33).
+- [ ] #8 Historial de movimientos con filtros (R-24).
+- [ ] #9 Respaldo a demanda, restauración y exportar a CSV (R-80, R-03).
+- [ ] #10 Pestaña Buscar: reusar el buscador de la lupa.
+- [ ] #11 Avisar cuando un precio está desactualizado (R-61).
+- [ ] #12 Feriados de EE. UU. y la BVL en `MarketHours`.
+- [ ] #13 Respaldos diarios automáticos.
+- [ ] #14 Lista de seguimiento (watchlist).
+- [ ] #15 Android: la copia automática respalda las API keys y los cachés.
 
 ## Hecho
 
