@@ -153,6 +153,12 @@ class _PortfolioOverviewScreenState
                     else
                       PerformanceChart(
                         points: overview.history,
+                        change: ValueHeaderData.fromSeries(
+                          series: overview.history,
+                          current: overview.totalValueUsd,
+                          range: range,
+                          netFlows: overview.netFlowsUsd,
+                        ).changeAmount,
                         onScrub: (p) => setState(() => _scrub = p),
                       ),
                     Padding(
@@ -234,7 +240,10 @@ class _PortfolioOverviewScreenState
   }
 
   Future<void> _createPortfolio() async {
-    final created = await showCreatePortfolioSheet(context);
+    final created = await showCreatePortfolioSheet(
+      context,
+      create: ref.read(portfolioRepositoryProvider).createPortfolio,
+    );
     if (created == null || !mounted) return;
     ref.invalidate(portfoliosProvider);
     await ref.read(portfoliosProvider.future);

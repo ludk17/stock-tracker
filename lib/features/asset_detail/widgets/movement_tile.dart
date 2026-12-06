@@ -14,10 +14,14 @@ class MovementTile extends StatelessWidget {
     required this.line,
     required this.currency,
     this.portfolioName,
+    this.crypto = false,
   });
 
   final MovementLine line;
   final String currency;
+
+  /// Crypto prices keep up to 8 decimals.
+  final bool crypto;
 
   /// Shown only in the consolidated view.
   final String? portfolioName;
@@ -26,7 +30,8 @@ class MovementTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = line.movement;
     String money(Decimal v) => formatMoney(v, currency);
-    final trade = '${formatQuantity(m.quantity)} × ${money(m.unitPrice)}';
+    final trade =
+        '${formatQuantity(m.quantity)} × ${formatPrice(m.unitPrice, currency, crypto: crypto)}';
 
     final (icon, color, title, detail, amount, Widget? badge) = switch (line) {
       BuyLine(:final total, :final pnl, :final pnlPct) => (

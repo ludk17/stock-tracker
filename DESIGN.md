@@ -129,7 +129,8 @@ SELL:  avg       = cost / qty               # costo promedio vigente a esa fecha
 
 - **Costo promedio:** cost / qty.
 - **P&L no realizado:** qty × precio actual − cost.
-- **Variación del día:** qty × (precio − previous_close).
+- **Variación del día:** qty × (precio − previous_close). El rango 1D ("Hoy") compara cada activo con el cierre anterior a la última sesión que ya abrió: durante o después de la sesión del martes, el cierre del lunes; el fin de semana, el del jueves, para que siga viéndose la variación del viernes. En cripto, 24 h atrás. El gráfico de un portafolio empieza en el cierre más antiguo de los mercados que tiene.
+- **Precios por unidad:** en cripto se muestran con hasta 8 decimales (mínimo 2); en el resto, con 2. Los totales siempre con 2.
 - **% informativo de cada compra (R-49):** (q × precio actual) − (q × p + fee), dividido por (q × p + fee). Solo se muestra en el detalle del activo y nunca entra en los totales.
 
 ### Validaciones
@@ -137,7 +138,7 @@ SELL:  avg       = cost / qty               # costo promedio vigente a esa fecha
 - Si el cash de alguna moneda queda negativo se muestra un aviso, pero no se bloquea el cambio (R-25).
 
 ### Historial y cambio del encabezado
-- El valor de un portafolio en un momento t es: Σ (cantidad que se tenía en t × precio en t) + cash en t. El precio en t es el último `price_point` anterior a t. Antes del primer punto se usa el precio de la última compra o venta, que es real. Cada cotización guarda también su cierre anterior como `price_point`, fechado en el cierre de la sesión previa (24 h antes en cripto). Así la variación del día es correcta desde la primera actualización, aunque la app no haya guardado un día entero de precios. Con la key de Massive, además, se guardan los cierres diarios de 2 años (fechados al cierre de cada sesión) y los precios por hora de la última semana dentro de la sesión regular.
+- El valor de un portafolio en un momento t es: Σ (cantidad que se tenía en t × precio en t) + cash en t. El precio en t es el último `price_point` anterior a t. Antes del primer punto se usa el precio de la última compra o venta, que es real. Una compra a $0 (un regalo o una recompensa) no cuenta como precio. Cada cotización guarda también su cierre anterior como `price_point`, fechado en el cierre de la sesión previa (24 h antes en cripto). Así la variación del día es correcta desde la primera actualización, aunque la app no haya guardado un día entero de precios. Con la key de Massive, además, se guardan los cierres diarios de 2 años (fechados al cierre de cada sesión) y los precios por hora de la última semana dentro de la sesión regular.
 - El cambio del encabezado en un rango resta los depósitos y retiros de ese rango: cambio = (valor final − valor inicial) − (flujos netos del rango). El % se calcula sobre el valor inicial más lo depositado. Un cambio de moneda no es un flujo.
 
 ### Consolidado (todos los portafolios)

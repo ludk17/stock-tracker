@@ -13,10 +13,14 @@ class PositionStats extends StatelessWidget {
     super.key,
     required this.summary,
     required this.currency,
+    this.crypto = false,
   });
 
   final PositionSummary summary;
   final String currency;
+
+  /// Crypto prices keep up to 8 decimals.
+  final bool crypto;
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +37,10 @@ class PositionStats extends StatelessWidget {
         StatItem('Activos', formatQuantity(s.quantity)),
         StatItem('Valor de mercado', money(s.marketValue)),
         gain('Ganancias totales', s.totalGain),
-        StatItem('Costo promedio', money(s.avgCost)),
+        StatItem(
+          'Costo promedio',
+          formatPrice(s.avgCost, currency, crypto: crypto),
+        ),
         StatItem('Costo total', money(s.costBasis)),
         StatItem('Dividendos', money(s.dividendsNet)),
         gain('Ganancias\nno realizadas', s.unrealized),

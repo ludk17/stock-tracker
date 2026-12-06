@@ -20,7 +20,7 @@ class HoldingTile extends StatelessWidget {
     final h = holding;
     final unit = h.asset.kind == AssetKind.crypto ? ' ${h.asset.symbol}' : '';
     final subtitle =
-        '${formatQuantity(h.quantity)}$unit × ${formatMoney(h.price, h.asset.currency)}';
+        '${formatQuantity(h.quantity)}$unit × ${formatPrice(h.price, h.asset.currency, crypto: h.asset.market == Market.crypto)}';
 
     return InkWell(
       onTap: onTap,

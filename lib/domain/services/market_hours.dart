@@ -54,6 +54,27 @@ abstract final class MarketHours {
         quotedAt.subtract(const Duration(days: 1));
   }
 
+  /// What the day's change ("1D") compares against: the close before the
+  /// latest session that has opened by [now]. During or after Tuesday's
+  /// session, Monday's close; on the weekend, Thursday's, so Friday's change
+  /// still shows. Crypto: 24 h earlier.
+  static DateTime dayReference(Market market, DateTime now) {
+    final dayAgo = now.subtract(const Duration(days: 1));
+    if (_session(market, now) == null) return dayAgo;
+    final today = sessionOn(market, now);
+    final DateTime open;
+    if (today != null && !now.isBefore(today.open)) {
+      open = today.open;
+    } else {
+      final close = lastClose(market, now);
+      final session = close == null ? null : sessionOn(market, close);
+      if (session == null) return dayAgo;
+      open = session.open;
+    }
+    return lastClose(market, open.subtract(const Duration(minutes: 1))) ??
+        dayAgo;
+  }
+
   /// The session of the local day that contains [at], in UTC. Null for
   /// crypto (24/7).
   static ({DateTime open, DateTime close, bool weekday})? _session(

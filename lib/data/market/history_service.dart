@@ -99,8 +99,10 @@ class HistoryService {
       final hourlyFrom = now.subtract(const Duration(days: hourlyDays));
       try {
         final points = <PricePoint>[
+          // Today's bar while the session is open is not a close yet.
           for (final b in await get(a, 'day', dailyFrom, now))
-            if (_dailyClose(b.start) case final at?) PricePoint(at, b.close),
+            if (_dailyClose(b.start) case final at? when !at.isAfter(now))
+              PricePoint(at, b.close),
         ];
         // The hourly prices are a bonus: if the plan refuses them, the
         // daily closes are still saved.

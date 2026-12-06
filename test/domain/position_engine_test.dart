@@ -84,6 +84,38 @@ void main() {
     );
   });
 
+  test('same time: saved ids order as numbers, an unsaved one goes last', () {
+    AssetMovement at(String id, MovementType type) => type == MovementType.buy
+        ? AssetMovement.buy(
+            id: id,
+            portfolioId: 'a',
+            occurredAt: day(1),
+            quantity: d('5'),
+            unitPrice: d('100'),
+            fee: Decimal.zero,
+          )
+        : AssetMovement.sell(
+            id: id,
+            portfolioId: 'a',
+            occurredAt: day(1),
+            quantity: d('5'),
+            unitPrice: d('100'),
+            fee: Decimal.zero,
+          );
+    // "10" sorts before "2" as text: the sell would come first.
+    final saved = computePosition([
+      at('10', MovementType.sell),
+      at('2', MovementType.buy),
+    ], d('1'));
+    expect(saved.summary.quantity, Decimal.zero);
+    final draft = computePosition([
+      at('user-1', MovementType.sell),
+      at('2', MovementType.buy),
+    ], d('1'));
+    expect(draft.summary.quantity, Decimal.zero);
+    expect(compareMovementIds('9', '10'), lessThan(0));
+  });
+
   test('closing a position leaves zero cost', () {
     final r = computePosition([
       buy(1, '3', '10'),

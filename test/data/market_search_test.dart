@@ -67,6 +67,33 @@ void main() {
       expect(all[3].asset.kind, AssetKind.etf);
     });
 
+    test('a price of 0 means "no price"', () {
+      final all = BvlProvider.parseMarket(
+        jsonEncode({
+          'content': [
+            {
+              'nemonico': 'A',
+              'companyName': 'A',
+              'currency': 'S/',
+              'last': 0,
+              'previous': 5.1,
+              'previousDate': '2026-12-03',
+            },
+            {
+              'nemonico': 'B',
+              'companyName': 'B',
+              'currency': 'S/',
+              'last': 7.2,
+              'previous': 0,
+              'lastDate': '2026-12-04T15:00:00',
+            },
+          ],
+        }),
+      );
+      expect(all[0].price, d('5.1'), reason: 'falls back to previous');
+      expect(all[1].quote.previousClose, isNull);
+    });
+
     test('filters by ticker or name, ignoring case and accents', () async {
       final bvl = BvlProvider(MockClient((_) async => bvlOk()));
       expect((await bvl.search('compania')).single.asset.symbol, 'BVN');

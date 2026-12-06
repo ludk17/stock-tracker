@@ -226,6 +226,7 @@ class _TransactionScreenState extends ConsumerState<TransactionScreen> {
                   movement: candidate,
                   preview: preview,
                   currency: currency,
+                  crypto: isCrypto,
                   cashBefore: ctx.cashIn(currency),
                 ),
               ),
@@ -393,7 +394,9 @@ class _TransactionScreenState extends ConsumerState<TransactionScreen> {
     if (q != null && q > Decimal.zero && v != null) {
       _price.text = mode == _PriceMode.total
           ? (q * v).round(scale: 2).toString()
-          : _divide(v, q).toString();
+          // Shown with 8 decimals, as before; saving in "total" mode keeps
+          // the exact quotient.
+          : _divide(v, q).round(scale: 8).toString();
     }
     setState(() => _mode = mode);
   }
@@ -402,13 +405,14 @@ class _TransactionScreenState extends ConsumerState<TransactionScreen> {
     final note = _note.text.trim().isEmpty ? null : _note.text.trim();
     if (type == MovementType.dividend) {
       final net = _parse(_net);
-      if (net == null || net <= Decimal.zero) return null;
+      final tax = _optional(_tax);
+      if (net == null || net <= Decimal.zero || tax == null) return null;
       return AssetMovement.dividend(
         id: id,
         portfolioId: pid,
         occurredAt: _date,
         netAmount: net,
-        taxWithheld: _parse(_tax) ?? Decimal.zero,
+        taxWithheld: tax,
         note: note,
       );
     }
@@ -418,7 +422,8 @@ class _TransactionScreenState extends ConsumerState<TransactionScreen> {
       return null;
     }
     final unit = _mode == _PriceMode.unit ? v : _divide(v, q);
-    final fee = _parse(_fee) ?? Decimal.zero;
+    final fee = _optional(_fee);
+    if (fee == null) return null;
     return type == MovementType.buy
         ? AssetMovement.buy(
             id: id,
@@ -487,15 +492,16 @@ class _TransactionScreenState extends ConsumerState<TransactionScreen> {
     );
     if (picked == null) return;
     // Keep the chosen time; only the day changes.
-    setState(() {
-      _date = DateTime(
-        picked.year,
-        picked.month,
-        picked.day,
-        _date.hour,
-        _date.minute,
-      );
-    });
+    final at = DateTime(
+      picked.year,
+      picked.month,
+      picked.day,
+      _date.hour,
+      _date.minute,
+    );
+    final now = DateTime.now();
+    // Today at a later hour would be a movement in the future.
+    setState(() => _date = at.isAfter(now) ? now : at);
   }
 
   Future<void> _pickTime() async {
@@ -504,15 +510,16 @@ class _TransactionScreenState extends ConsumerState<TransactionScreen> {
       initialTime: TimeOfDay.fromDateTime(_date),
     );
     if (picked == null) return;
-    setState(() {
-      _date = DateTime(
-        _date.year,
-        _date.month,
-        _date.day,
-        picked.hour,
-        picked.minute,
-      );
-    });
+    final at = DateTime(
+      _date.year,
+      _date.month,
+      _date.day,
+      picked.hour,
+      picked.minute,
+    );
+    final now = DateTime.now();
+    // Today at a later hour would be a movement in the future.
+    setState(() => _date = at.isAfter(now) ? now : at);
   }
 
   static Decimal? _parse(TextEditingController c) {
@@ -522,8 +529,18 @@ class _TransactionScreenState extends ConsumerState<TransactionScreen> {
     return Decimal.tryParse(t);
   }
 
+  /// An optional amount (fee, tax): empty is 0; text that is not a number
+  /// ≥ 0 is null, so the form cannot be saved with it.
+  static Decimal? _optional(TextEditingController c) {
+    if (c.text.trim().isEmpty) return Decimal.zero;
+    final v = _parse(c);
+    return v == null || v < Decimal.zero ? null : v;
+  }
+
+  /// A total over a quantity. 18 decimals: a coin that costs a fraction of a
+  /// cent (30 M SHIB for $100) keeps its total exact to far below a cent.
   static Decimal _divide(Decimal a, Decimal b) =>
-      (a / b).toDecimal(scaleOnInfinitePrecision: 8);
+      (a / b).toDecimal(scaleOnInfinitePrecision: 18);
 }
 
 class _AssetValue extends StatelessWidget {
@@ -574,36 +591,39 @@ class _Summary extends StatelessWidget {
     required this.movement,
     required this.preview,
     required this.currency,
+    required this.crypto,
     required this.cashBefore,
   });
 
   final AssetMovement movement;
   final TradePreview preview;
   final String currency;
+  final bool crypto;
   final Decimal cashBefore;
 
   @override
   Widget build(BuildContext context) {
     final m = movement;
     String money(Decimal v) => formatMoney(v, currency);
+    String price(Decimal v) => formatPrice(v, currency, crypto: crypto);
     final cashAfter = cashBefore + preview.cashDelta;
     final amount = m.quantity * m.unitPrice;
 
     final rows = <Widget>[
       ...switch (m.type) {
         MovementType.buy => [
-          _line('Precio por unidad', money(m.unitPrice)),
+          _line('Precio por unidad', price(m.unitPrice)),
           _line('Monto', money(amount)),
           _line('Comisión', money(m.fee)),
           _line('Total a pagar', money(amount + m.fee), strong: true),
         ],
         MovementType.sell => [
-          _line('Precio por unidad', money(m.unitPrice)),
+          _line('Precio por unidad', price(m.unitPrice)),
           _line('Monto', money(amount)),
           _line('Comisión', money(m.fee)),
           _line('Total a recibir', money(amount - m.fee), strong: true),
           if (preview.avgCostAtSale != null)
-            _line('Costo promedio', money(preview.avgCostAtSale!)),
+            _line('Costo promedio', price(preview.avgCostAtSale!)),
           if (preview.realized != null)
             FormRow(
               label: 'Ganancia realizada',

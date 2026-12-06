@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:stocks_tracker/core/widgets/value_header.dart';
 import 'package:stocks_tracker/domain/models/models.dart';
 import 'package:stocks_tracker/domain/models/movements.dart';
@@ -49,6 +50,25 @@ void main() {
       rangeStart(ChartRange.d1, now, firstEvent: first),
       now.subtract(const Duration(days: 1)),
     );
+  });
+
+  test('a trade at 0 (a gift) is not used as a price', () {
+    final t1 = DateTime(2026, 12, 2);
+    final track = AssetTrack(
+      asset: btc,
+      movements: [
+        AssetMovement.buy(
+          id: '1',
+          portfolioId: 'p',
+          occurredAt: t1,
+          quantity: d('0.0001'),
+          unitPrice: Decimal.zero,
+        ),
+      ],
+      prices: [PricePoint(DateTime(2026, 12, 1), d('50000'))],
+      current: d('60000'),
+    );
+    expect(track.priceAt(t1.add(const Duration(hours: 1)), now), d('50000'));
   });
 
   test('portfolio history: quantity held then × price then + cash then', () {
@@ -123,5 +143,21 @@ void main() {
       );
       expect(h.changeAmount, d('600'));
     });
+
+    test(
+      'scrubbing a point of a series that was rebuilt still works',
+      () async {
+        await initializeDateFormatting('es');
+        // An equal point, but not the same object (a refresh rebuilt it).
+        final touched = PricePoint(DateTime(2026, 12, 2), d('1600'));
+        final h = ValueHeaderData.fromSeries(
+          series: series,
+          current: d('1600'),
+          range: ChartRange.w1,
+          scrub: touched,
+        );
+        expect(h.changeAmount, d('600'));
+      },
+    );
   });
 }

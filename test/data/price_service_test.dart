@@ -88,6 +88,24 @@ void main() {
       expect(rate.source, FxSource.bcrp);
     });
 
+    test('BCRP: a rate of 0 is skipped', () {
+      final rate = BcrpFxProvider.parseLatest(
+        jsonEncode({
+          'periods': [
+            {
+              'name': '03.Dic.26',
+              'values': ['3.481'],
+            },
+            {
+              'name': '04.Dic.26',
+              'values': ['0'],
+            },
+          ],
+        }),
+      )!;
+      expect(rate.usdPen, d('3.481'));
+    });
+
     test('BVL quotes: by symbol, with the trade time (UTC)', () async {
       final body = jsonEncode({
         'content': [

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:decimal/decimal.dart';
 import 'package:http/http.dart' as http;
 
 import '../../domain/models/models.dart';
@@ -70,7 +71,7 @@ class BcrpFxProvider {
       if (values is! List || values.isEmpty || name is! String) continue;
       final rate = decimalFromJson(values.first);
       final date = _parseDate(name);
-      if (rate == null || date == null) continue;
+      if (rate == null || rate <= Decimal.zero || date == null) continue;
       return FxRate(usdPen: rate, date: date, source: FxSource.bcrp);
     }
     return null;

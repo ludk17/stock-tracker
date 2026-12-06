@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import '../../domain/models/models.dart';
 import '../../domain/models/movements.dart';
 import '../../domain/services/history.dart';
+import '../../domain/services/market_hours.dart';
 import '../../domain/services/portfolio_math.dart';
 import '../../domain/services/position_engine.dart';
 import '../../domain/services/trade_preview.dart';
@@ -57,7 +58,15 @@ class DbPortfolioRepository implements PortfolioRepository {
     final usdPen = (await queryLatestFx(_db))?.usdPen;
 
     final firstEvent = ledger.firstEvent;
-    final start = rangeStart(range, now, firstEvent: firstEvent);
+    final start = rangeStart(
+      range,
+      now,
+      firstEvent: firstEvent,
+      markets: [
+        for (final e in ledger.byAsset.values)
+          if (heldAt(e.movements, now) != Decimal.zero) e.asset.market,
+      ],
+    );
     final tracks = <AssetTrack>[];
     final holdings = <Holding>[];
     DateTime? oldestPrice;
@@ -77,7 +86,13 @@ class DbPortfolioRepository implements PortfolioRepository {
 
       final qty = heldAt(movements, now);
       if (qty == Decimal.zero) continue;
-      final before = track.priceAt(start, now);
+      // "1D" compares each asset with its own previous close.
+      final before = track.priceAt(
+        range == ChartRange.d1
+            ? MarketHours.dayReference(asset.market, now)
+            : start,
+        now,
+      );
       holdings.add(
         Holding(
           asset: asset,
@@ -149,6 +164,7 @@ class DbPortfolioRepository implements PortfolioRepository {
         range,
         now,
         firstEvent: range == ChartRange.all ? first : null,
+        markets: [asset.market],
       );
       series = rangeSeries(await _points(row.id, start), start, now, price);
     }
@@ -389,7 +405,10 @@ class DbPortfolioRepository implements PortfolioRepository {
   /// Price of the latest buy or sell: the best guess before the first quote.
   static Decimal _lastTradePrice(List<AssetMovement> movements) {
     for (final m in movements.reversed) {
-      if (m.type != MovementType.dividend) return m.unitPrice;
+      // A gift at 0 is not a price.
+      if (m.type != MovementType.dividend && m.unitPrice > Decimal.zero) {
+        return m.unitPrice;
+      }
     }
     return Decimal.zero;
   }

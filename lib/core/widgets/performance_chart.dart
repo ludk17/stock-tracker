@@ -1,3 +1,4 @@
+import 'package:decimal/decimal.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -13,11 +14,17 @@ class PerformanceChart extends StatefulWidget {
     super.key,
     required this.points,
     required this.onScrub,
+    this.change,
     this.height = 200,
   });
 
   final List<PricePoint> points;
   final ValueChanged<PricePoint?> onScrub;
+
+  /// The change the header shows, which picks the color. Without it, the
+  /// last value minus the first; a portfolio passes its change net of
+  /// deposits, so a deposit does not paint the chart green.
+  final Decimal? change;
   final double height;
 
   @override
@@ -37,7 +44,9 @@ class _PerformanceChartState extends State<PerformanceChart> {
     final minV = values.reduce((a, b) => a < b ? a : b);
     final maxV = values.reduce((a, b) => a > b ? a : b);
     final pad = (maxV - minV) == 0 ? 1.0 : (maxV - minV) * 0.12;
-    final color = changeColor(points.last.value - points.first.value);
+    final color = changeColor(
+      widget.change ?? points.last.value - points.first.value,
+    );
 
     return SizedBox(
       height: widget.height,

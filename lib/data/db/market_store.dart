@@ -58,16 +58,32 @@ class MarketStore {
           ),
         );
     if (quote.previousClose case final previous?) {
-      await _db
-          .into(_db.pricePoints)
-          .insert(
-            PricePointsCompanion.insert(
-              assetId: id,
-              at: MarketHours.previousCloseTime(asset.market, quote.quotedAt),
-              price: previous,
-            ),
-            mode: InsertMode.insertOrIgnore,
-          );
+      final at = MarketHours.previousCloseTime(asset.market, quote.quotedAt);
+      // A session's close has a fixed time, so saving it again changes
+      // nothing. Crypto's "24 h ago" moves with every quote: it is saved
+      // only where the history has no point in the hour before it.
+      final covered =
+          asset.market == Market.crypto &&
+          await (_db.select(_db.pricePoints)
+                    ..where(
+                      (p) =>
+                          p.assetId.equals(id) &
+                          p.at.isBetweenValues(
+                            at.subtract(const Duration(hours: 1)),
+                            at,
+                          ),
+                    )
+                    ..limit(1))
+                  .getSingleOrNull() !=
+              null;
+      if (!covered) {
+        await _db
+            .into(_db.pricePoints)
+            .insert(
+              PricePointsCompanion.insert(assetId: id, at: at, price: previous),
+              mode: InsertMode.insertOrIgnore,
+            );
+      }
     }
     final last =
         await (_db.select(_db.pricePoints)

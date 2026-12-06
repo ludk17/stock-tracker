@@ -101,4 +101,38 @@ void main() {
       );
     });
   });
+
+  group('dayReference', () {
+    test('during Tuesday\'s session: Monday\'s close', () {
+      expect(
+        MarketHours.dayReference(Market.us, DateTime.utc(2026, 12, 8, 15)),
+        DateTime.utc(2026, 12, 7, 21),
+      );
+    });
+    test('after Tuesday\'s close: still Monday\'s close', () {
+      expect(
+        MarketHours.dayReference(Market.us, DateTime.utc(2026, 12, 8, 23)),
+        DateTime.utc(2026, 12, 7, 21),
+      );
+    });
+    test('Tuesday before the open: Friday\'s close (Monday\'s change)', () {
+      expect(
+        MarketHours.dayReference(Market.us, DateTime.utc(2026, 12, 8, 12)),
+        DateTime.utc(2026, 12, 4, 21),
+      );
+    });
+    test('on Sunday: Thursday\'s close (Friday\'s change)', () {
+      expect(
+        MarketHours.dayReference(Market.us, DateTime.utc(2026, 12, 6, 12)),
+        DateTime.utc(2026, 12, 3, 21),
+      );
+    });
+    test('crypto: 24 h earlier', () {
+      final t = DateTime.utc(2026, 12, 6, 12);
+      expect(
+        MarketHours.dayReference(Market.crypto, t),
+        t.subtract(const Duration(days: 1)),
+      );
+    });
+  });
 }

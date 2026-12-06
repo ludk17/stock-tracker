@@ -17,6 +17,21 @@ String formatMoney(Decimal amount, String currency, {bool signed = false}) {
   return '$sign${currencySymbol(currency)}$digits';
 }
 
+/// Formats a unit price. Crypto keeps up to 8 decimals (SHIB costs a
+/// fraction of a cent), with at least 2 and no trailing zeros beyond them;
+/// everything else is money with 2.
+String formatPrice(Decimal price, String currency, {bool crypto = false}) {
+  if (!crypto) return formatMoney(price, currency);
+  final rounded = price.round(scale: 8);
+  final parts = rounded.abs().toString().split('.');
+  final whole = NumberFormat('#,##0', 'en_US').format(int.parse(parts[0]));
+  final frac = (parts.length > 1 ? parts[1] : '')
+      .replaceAll(RegExp(r'0+$'), '')
+      .padRight(2, '0');
+  final sign = rounded < Decimal.zero ? '−' : '';
+  return '$sign${currencySymbol(currency)}$whole.$frac';
+}
+
 /// Formats a fraction (0.0123 = 1.23%) as a percentage.
 String formatPercent(Decimal fraction, {bool signed = true}) {
   final pct = (fraction * Decimal.fromInt(100)).round(scale: 2);

@@ -131,6 +131,18 @@ void main() {
     },
   );
 
+  test(
+    'during the session, today\'s daily bar is not saved as a close',
+    () async {
+      now = DateTime.utc(2026, 12, 4, 18); // Friday, market open.
+      await service().sync();
+      expect(await points(), [
+        (DateTime.utc(2026, 12, 3, 21), d('600')),
+        (DateTime.utc(2026, 12, 4, 16), d('605')),
+      ]);
+    },
+  );
+
   test('once per trading day; after a new close only what is new', () async {
     await service().sync();
     calls.clear();

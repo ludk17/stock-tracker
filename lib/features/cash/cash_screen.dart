@@ -290,15 +290,16 @@ class _CashScreenState extends ConsumerState<CashScreen> {
       context: context,
       initialTime: TimeOfDay.fromDateTime(_date),
     );
-    setState(() {
-      _date = DateTime(
-        day.year,
-        day.month,
-        day.day,
-        time?.hour ?? _date.hour,
-        time?.minute ?? _date.minute,
-      );
-    });
+    final picked = DateTime(
+      day.year,
+      day.month,
+      day.day,
+      time?.hour ?? _date.hour,
+      time?.minute ?? _date.minute,
+    );
+    final now = DateTime.now();
+    // Today at a later hour would be a movement in the future.
+    setState(() => _date = picked.isAfter(now) ? now : picked);
   }
 
   static Decimal? _parse(TextEditingController c) {

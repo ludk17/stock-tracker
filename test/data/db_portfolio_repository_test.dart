@@ -169,6 +169,51 @@ void main() {
     },
   );
 
+  test('1D compares with the previous close, not with 24 h ago', () async {
+    await buy(aapl, main, '10', '100', DateTime(2026, 6, 1));
+    // Monday's close at 108, then Tuesday's prices through the session.
+    final mondayClose = DateTime.utc(2026, 12, 7, 21);
+    await store.savePoints(aapl, [
+      PricePoint(DateTime.utc(2026, 12, 7, 15), d('104')),
+      PricePoint(mondayClose, d('108')),
+    ]);
+    now = DateTime.utc(2026, 12, 8, 15);
+    await store.saveQuote(aapl, Quote(price: d('110'), quotedAt: now), now);
+    final o = await repo.overview(const AllPortfolios(), ChartRange.d1);
+    // 110 / 108 − 1 (Monday's close), not 110 / 104 − 1 (24 h ago).
+    expect(o.holdings.single.changePct.toStringAsFixed(6), '0.018519');
+    expect(o.history.first.time, mondayClose);
+    expect(o.history.last.value - o.history.first.value, d('20'));
+  });
+
+  test(
+    'crypto: one previous-close point per hour, not one per quote',
+    () async {
+      const btc = Asset(
+        symbol: 'BTC',
+        name: 'Bitcoin',
+        market: Market.crypto,
+        kind: AssetKind.crypto,
+        currency: 'USD',
+        providerRef: 'bitcoin',
+      );
+      final start = DateTime.utc(2026, 12, 5, 12);
+      for (var m = 0; m < 30; m++) {
+        final t = start.add(Duration(minutes: m));
+        await store.saveQuote(
+          btc,
+          Quote(price: d('90000'), previousClose: d('88000'), quotedAt: t),
+          t,
+        );
+      }
+      final points = await db.select(db.pricePoints).get();
+      final dayAgo = points.where(
+        (p) => p.at.isBefore(start.subtract(const Duration(hours: 12))),
+      );
+      expect(dayAgo.length, 1);
+    },
+  );
+
   test('"Todos" equals the sum of every portfolio', () async {
     final other = (await repo.createPortfolio('Trading')).id;
     await deposit(main, '1000', DateTime(2026, 12, 1));

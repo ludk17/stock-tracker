@@ -77,6 +77,7 @@ class _AssetDetailScreenState extends ConsumerState<AssetDetailScreen> {
                   child: PositionStats(
                     summary: detail.position.summary,
                     currency: asset.currency,
+                    crypto: asset.market == Market.crypto,
                   ),
                 ),
                 Padding(
@@ -89,6 +90,7 @@ class _AssetDetailScreenState extends ConsumerState<AssetDetailScreen> {
                   child: ValueHeader(
                     label: 'Precio',
                     currency: asset.currency,
+                    crypto: asset.market == Market.crypto,
                     data: ValueHeaderData.fromSeries(
                       series: detail.priceHistory,
                       current: detail.price,
@@ -132,6 +134,7 @@ class _AssetDetailScreenState extends ConsumerState<AssetDetailScreen> {
                   child: _Timeline(
                     lines: detail.position.lines,
                     currency: asset.currency,
+                    crypto: asset.market == Market.crypto,
                     portfolioNames: widget.scope is AllPortfolios
                         ? detail.portfolioNames
                         : null,
@@ -201,11 +204,13 @@ class _Timeline extends StatelessWidget {
   const _Timeline({
     required this.lines,
     required this.currency,
+    required this.crypto,
     required this.portfolioNames,
   });
 
   final List<MovementLine> lines;
   final String currency;
+  final bool crypto;
 
   /// Non-null in the consolidated view, to label each movement.
   final Map<String, String>? portfolioNames;
@@ -222,6 +227,7 @@ class _Timeline extends StatelessWidget {
         MovementTile(
           line: lines[i],
           currency: currency,
+          crypto: crypto,
           portfolioName: portfolioNames?[lines[i].movement.portfolioId],
         ),
       ],

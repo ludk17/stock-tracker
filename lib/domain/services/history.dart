@@ -2,16 +2,26 @@ import 'package:decimal/decimal.dart';
 
 import '../models/models.dart';
 import '../models/movements.dart';
+import 'market_hours.dart';
 import 'portfolio_math.dart';
 import 'trade_preview.dart';
 
 /// Where a range starts. "ALL" starts at [firstEvent] (or a year back when
 /// there is nothing yet); the others never start before it either, so a new
 /// portfolio does not show a long flat line of zeros.
-DateTime rangeStart(ChartRange range, DateTime now, {DateTime? firstEvent}) {
+///
+/// "1D" starts at the previous close of [markets] (the earliest one when
+/// they differ; see [MarketHours.dayReference]), or 24 h back for crypto
+/// only.
+DateTime rangeStart(
+  ChartRange range,
+  DateTime now, {
+  DateTime? firstEvent,
+  Iterable<Market> markets = const [],
+}) {
   final start = switch (range) {
     ChartRange.h1 => now.subtract(const Duration(hours: 1)),
-    ChartRange.d1 => now.subtract(const Duration(days: 1)),
+    ChartRange.d1 => dayStart(markets, now),
     ChartRange.w1 => now.subtract(const Duration(days: 7)),
     ChartRange.m1 => now.subtract(const Duration(days: 30)),
     ChartRange.ytd => DateTime(now.year),
@@ -19,6 +29,17 @@ DateTime rangeStart(ChartRange range, DateTime now, {DateTime? firstEvent}) {
     ChartRange.all => firstEvent ?? now.subtract(const Duration(days: 365)),
   };
   return firstEvent != null && firstEvent.isAfter(start) ? firstEvent : start;
+}
+
+/// The earliest [MarketHours.dayReference] of [markets]; 24 h back when
+/// there is none.
+DateTime dayStart(Iterable<Market> markets, DateTime now) {
+  DateTime? start;
+  for (final m in markets.toSet()) {
+    final ref = MarketHours.dayReference(m, now);
+    if (start == null || ref.isBefore(start)) start = ref;
+  }
+  return start ?? now.subtract(const Duration(days: 1));
 }
 
 /// Evenly spaced times from [start] to [now], [now] included, with at most
@@ -81,7 +102,9 @@ class AssetTrack {
   final List<AssetMovement> movements;
 
   /// Stored price points plus the price of every buy and sell, sorted. The
-  /// trade prices fill the gap before the app started saving prices.
+  /// trade prices fill the gap before the app started saving prices. A
+  /// trade at 0 (a gift or reward) says nothing about the market price, so
+  /// it is left out.
   final List<PricePoint> prices;
   final Decimal current;
 
@@ -91,7 +114,7 @@ class AssetTrack {
   ) => [
     ...stored,
     for (final m in movements)
-      if (m.type != MovementType.dividend)
+      if (m.type != MovementType.dividend && m.unitPrice > Decimal.zero)
         PricePoint(m.occurredAt, m.unitPrice),
   ]..sort((a, b) => a.time.compareTo(b.time));
 

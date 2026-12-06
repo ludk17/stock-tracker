@@ -30,9 +30,11 @@ class ValueHeaderData {
     PricePoint? scrub,
     List<Decimal> netFlows = const [],
   }) {
+    // By time, not identity: a refresh rebuilds the series while a finger
+    // is still on the chart.
     final end = scrub == null || series.isEmpty
         ? series.length - 1
-        : series.indexOf(scrub);
+        : series.lastIndexWhere((p) => !p.time.isAfter(scrub.time));
     final change = _change(series, netFlows, end);
     return ValueHeaderData(
       value: scrub?.value ?? current,
@@ -78,11 +80,15 @@ class ValueHeader extends StatelessWidget {
     required this.data,
     this.label = 'Valor total',
     this.currency = 'USD',
+    this.crypto = false,
   });
 
   final ValueHeaderData data;
   final String label;
   final String currency;
+
+  /// The value is a crypto price: up to 8 decimals.
+  final bool crypto;
 
   @override
   Widget build(BuildContext context) {
@@ -95,7 +101,7 @@ class ValueHeader extends StatelessWidget {
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Text(
-            formatMoney(data.value, currency),
+            formatPrice(data.value, currency, crypto: crypto),
             style: AppTextStyles.display,
           ),
         ),

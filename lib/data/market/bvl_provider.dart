@@ -103,10 +103,11 @@ class BvlProvider implements QuoteProvider {
     final out = <BvlListing>[];
     for (final row in rows.whereType<Map<String, dynamic>>()) {
       final symbol = (row['nemonico'] as String?)?.trim() ?? '';
-      final last = decimalFromJson(row['last']);
-      final previous = decimalFromJson(row['previous']);
+      // A 0 means "no price", not a price of 0.
+      final last = _positive(decimalFromJson(row['last']));
+      final previous = _positive(decimalFromJson(row['previous']));
       final price = last ?? previous;
-      if (symbol.isEmpty || price == null || price <= Decimal.zero) continue;
+      if (symbol.isEmpty || price == null) continue;
       final name =
           ((row['companyName'] ?? row['shortName']) as String?)?.trim() ??
           symbol;
@@ -155,3 +156,5 @@ class BvlListing extends AssetQuote {
   BvlListing(Asset asset, this.quote) : super(asset, quote.price);
   final Quote quote;
 }
+
+Decimal? _positive(Decimal? v) => v == null || v <= Decimal.zero ? null : v;

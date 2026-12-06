@@ -213,7 +213,11 @@ class _ResultTile extends StatelessWidget {
           ),
           const SizedBox(width: AppSpacing.sm),
           Text(
-            formatMoney(quote.price, quote.asset.currency),
+            formatPrice(
+              quote.price,
+              quote.asset.currency,
+              crypto: quote.asset.market == Market.crypto,
+            ),
             style: AppTextStyles.body,
           ),
         ],

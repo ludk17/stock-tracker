@@ -1,33 +1,34 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../data/portfolio_repository.dart';
 import '../../../domain/models/models.dart';
-import '../portfolio_providers.dart';
 
-/// Asks for a name and creates an empty portfolio. Returns it, or null if the
-/// sheet was dismissed.
-Future<Portfolio?> showCreatePortfolioSheet(BuildContext context) =>
-    showModalBottomSheet<Portfolio>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => const _CreatePortfolioSheet(),
-    );
+/// Asks for a name and creates an empty portfolio with [create]. Returns it,
+/// or null if the sheet was dismissed.
+Future<Portfolio?> showCreatePortfolioSheet(
+  BuildContext context, {
+  required Future<Portfolio> Function(String name) create,
+}) => showModalBottomSheet<Portfolio>(
+  context: context,
+  isScrollControlled: true,
+  backgroundColor: AppColors.surface,
+  shape: const RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+  ),
+  builder: (_) => _CreatePortfolioSheet(create: create),
+);
 
-class _CreatePortfolioSheet extends ConsumerStatefulWidget {
-  const _CreatePortfolioSheet();
+class _CreatePortfolioSheet extends StatefulWidget {
+  const _CreatePortfolioSheet({required this.create});
+
+  final Future<Portfolio> Function(String name) create;
 
   @override
-  ConsumerState<_CreatePortfolioSheet> createState() =>
-      _CreatePortfolioSheetState();
+  State<_CreatePortfolioSheet> createState() => _CreatePortfolioSheetState();
 }
 
-class _CreatePortfolioSheetState extends ConsumerState<_CreatePortfolioSheet> {
+class _CreatePortfolioSheetState extends State<_CreatePortfolioSheet> {
   final _name = TextEditingController();
   String? _error;
   bool _saving = false;
@@ -124,16 +125,20 @@ class _CreatePortfolioSheetState extends ConsumerState<_CreatePortfolioSheet> {
 
   Future<void> _save() async {
     setState(() => _saving = true);
+    String error;
     try {
-      final portfolio = await ref
-          .read(portfolioRepositoryProvider)
-          .createPortfolio(_name.text);
+      final portfolio = await widget.create(_name.text);
       if (mounted) Navigator.of(context).pop(portfolio);
+      return;
     } on DuplicatePortfolioException catch (e) {
-      setState(() {
-        _saving = false;
-        _error = 'Ya existe un portafolio llamado "${e.name}".';
-      });
+      error = 'Ya existe un portafolio llamado "${e.name}".';
+    } catch (e) {
+      error = 'No se pudo crear: $e';
     }
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _error = error;
+    });
   }
 }

@@ -145,7 +145,19 @@ _replay(List<AssetMovement> movements, Decimal currentPrice) {
 
 int _oldestFirst(AssetMovement a, AssetMovement b) {
   final byDate = a.occurredAt.compareTo(b.occurredAt);
-  return byDate != 0 ? byDate : a.id.compareTo(b.id);
+  return byDate != 0 ? byDate : compareMovementIds(a.id, b.id);
+}
+
+/// Order of two movements at the same time: the one recorded first. Stored
+/// ids are numbers ("10" after "2"); an id that is not a number belongs to a
+/// movement not saved yet, which goes after every saved one.
+int compareMovementIds(String a, String b) {
+  final x = int.tryParse(a);
+  final y = int.tryParse(b);
+  if (x != null && y != null) return x.compareTo(y);
+  if (x != null) return -1;
+  if (y != null) return 1;
+  return a.compareTo(b);
 }
 
 int _newestFirst(MovementLine a, MovementLine b) =>
