@@ -179,7 +179,9 @@ class MarketRefresh extends Notifier<RefreshStatus> {
     try {
       final result = await ref.read(priceServiceProvider).refresh(force: force);
       state = RefreshStatus(at: DateTime.now(), errors: result.errors);
-      if (force) unawaited(syncLogos());
+      // After the prices, not with them: CoinGecko without a key refuses a
+      // burst of requests.
+      unawaited(syncLogos());
     } catch (e) {
       state = RefreshStatus(
         at: state.at,
@@ -189,8 +191,9 @@ class MarketRefresh extends Notifier<RefreshStatus> {
     invalidateMarketViews();
   }
 
-  /// Downloads the logos still missing for the assets with movements. Only
-  /// at startup and on a forced refresh, never in the 60 s loop.
+  /// Downloads the logos still missing for the assets with movements. Runs
+  /// after every refresh: with nothing missing it makes no request, and
+  /// after a failure [LogoService] waits a few minutes.
   Future<void> syncLogos() async {
     try {
       final tracked = await ref.read(marketStoreProvider).trackedAssets();

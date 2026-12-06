@@ -43,7 +43,7 @@ class _AppShellState extends ConsumerState<AppShell>
     final market = ref.read(marketRefreshProvider.notifier);
     await market.fxIfDue();
     await ref.read(priceServiceProvider).compact();
-    unawaited(market.syncLogos());
+    // The refresh also fetches the missing logos, once the prices are in.
     await market.refresh();
     _schedule();
     unawaited(ref.read(historySyncProvider.notifier).run());

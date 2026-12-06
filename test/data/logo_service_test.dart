@@ -116,12 +116,29 @@ void main() {
     expect(calls, hasLength(1));
   });
 
-  test('a network error records nothing, so the next sync retries', () async {
+  test('a network error records nothing; it retries after a pause', () async {
     final logos = service();
     down = true;
     expect(await logos.sync([voo]), isFalse);
     down = false;
+    // The next refresh, a minute later, does not ask yet.
+    now = now.add(const Duration(minutes: 1));
+    calls.clear();
+    expect(await logos.sync([voo]), isFalse);
+    expect(calls, isEmpty);
+    now = now.add(LogoService.backoff);
     expect(await logos.sync([voo]), isTrue);
+  });
+
+  test('CoinGecko refusing the list (rate limit) is retried later', () async {
+    final logos = service();
+    down = true;
+    expect(await logos.sync([btc]), isFalse);
+    expect(await logos.all(), isEmpty);
+    down = false;
+    now = now.add(LogoService.backoff);
+    expect(await logos.sync([btc]), isTrue);
+    expect((await logos.all()).keys, ['crypto:bitcoin']);
   });
 
   test('only US stocks and coins with an id have a logo source', () {

@@ -32,6 +32,10 @@ class LogoService {
        _now = now ?? DateTime.now;
 
   static const retryAfter = Duration(days: 30);
+
+  /// After a network error or a refused request (CoinGecko's rate limit
+  /// without a key), how long to wait before asking again.
+  static const backoff = Duration(minutes: 5);
   static const maxBytes = 512 * 1024;
   static const fmpHost = 'financialmodelingprep.com';
 
@@ -39,6 +43,7 @@ class LogoService {
   final http.Client _client;
   final CoinGeckoProvider _coinGecko;
   final DateTime Function() _now;
+  DateTime? _pausedUntil;
 
   /// Every logo found, by [logoKey].
   Future<Map<String, AssetLogo>> all() async => {
@@ -77,8 +82,12 @@ class LogoService {
   }
 
   /// Fetches the logos still missing for [assets]. Returns whether any new
-  /// one was saved.
+  /// one was saved. Cheap when nothing is missing (no request), so it can
+  /// run on every refresh; after a failure it waits [backoff].
   Future<bool> sync(Iterable<Asset> assets) async {
+    final paused = _pausedUntil;
+    if (paused != null && _now().isBefore(paused)) return false;
+    _pausedUntil = null;
     final known = {
       for (final r in await _db.select(_db.assetLogos).get()) r.key: r,
     };
@@ -111,7 +120,8 @@ class LogoService {
       try {
         urls = await _coinGecko.imageUrls(coins.toList());
       } catch (_) {
-        return saved; // Try again on the next sync.
+        _pausedUntil = _now().add(backoff);
+        return saved;
       }
       for (final id in coins) {
         final url = Uri.tryParse(urls[id] ?? '');
@@ -132,6 +142,7 @@ class LogoService {
     try {
       res = await _client.get(uri).timeout(const Duration(seconds: 15));
     } catch (_) {
+      _pausedUntil = _now().add(backoff);
       return false;
     }
     final type = res.headers['content-type'] ?? '';
@@ -146,6 +157,8 @@ class LogoService {
     }
     if (res.statusCode == 404 || res.statusCode == 200) {
       await _save(key, null);
+    } else {
+      _pausedUntil = _now().add(backoff);
     }
     return false;
   }
