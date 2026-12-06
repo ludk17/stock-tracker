@@ -69,5 +69,5 @@ test/         tests con base en memoria y sin red
 - `REQUIREMENTS.md`: el alcance, con los requerimientos (R-xx) y las decisiones (D-xx).
 - `DESIGN.md`: el modelo de datos, las reglas de cálculo, los proveedores y el mapa de pantallas.
 - `ARCHITECTURE.md`: las capas, cómo se reutilizan los componentes y cómo funciona la capa de datos.
-- `TODO.md`: lo que falta.
+- Lo pendiente está en los [issues de GitHub](https://github.com/ludk17/stock-tracker/issues).
 - `CLAUDE.md`: las reglas para trabajar en el código.

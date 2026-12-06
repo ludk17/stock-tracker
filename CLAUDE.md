@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-The app runs on real data: a local SQLite database (drift), prices from Finnhub, the BVL and CoinGecko, US price history from Massive (free plan, optional key), and USD/PEN from the BCRP. There is no mock anymore. The source of truth for scope is `REQUIREMENTS.md`, whose requirement IDs (R-xx) and decisions (D-xx) are referenced in discussion. `DESIGN.md` holds the data model, the calculation rules, the provider adapters and the screen map. Keep both documents in sync when a decision changes. `ARCHITECTURE.md` describes the layering and component-reuse rules for the UI, and how the real data layer works (§8–9). `TODO.md` lists what is pending.
+The app runs on real data: a local SQLite database (drift), prices from Finnhub, the BVL and CoinGecko, US price history from Massive (free plan, optional key), and USD/PEN from the BCRP. There is no mock anymore. The source of truth for scope is `REQUIREMENTS.md`, whose requirement IDs (R-xx) and decisions (D-xx) are referenced in discussion. `DESIGN.md` holds the data model, the calculation rules, the provider adapters and the screen map. Keep both documents in sync when a decision changes. `ARCHITECTURE.md` describes the layering and component-reuse rules for the UI, and how the real data layer works (§8–9). Pending work lives in the GitHub issues (`gh issue list -R ludk17/stock-tracker`), not in a file.
 
 UI rules:
 - Widgets are presentational: they take data through constructors and never read providers. Only screens read providers.
