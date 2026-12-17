@@ -4,6 +4,7 @@ import 'package:stocks_tracker/data/db/database.dart';
 import 'package:stocks_tracker/data/db/db_portfolio_repository.dart';
 import 'package:stocks_tracker/data/db/market_store.dart';
 import 'package:stocks_tracker/data/portfolio_repository.dart';
+import 'package:stocks_tracker/domain/models/ledger.dart';
 import 'package:stocks_tracker/domain/models/models.dart';
 import 'package:stocks_tracker/domain/models/movements.dart';
 import 'package:stocks_tracker/domain/services/portfolio_math.dart';
@@ -168,6 +169,91 @@ void main() {
       expect(o.history.last.value - o.history.first.value, d('20'));
     },
   );
+
+  test('ALL is the position against its average cost', () async {
+    await deposit(main, '5000', DateTime(2023, 2, 28));
+    await buy(aapl, main, '10', '100', DateTime(2023, 3, 10), fee: '10');
+    await buy(aapl, main, '10', '200', DateTime(2024, 3, 10), fee: '10');
+    await store.saveQuote(
+      aapl,
+      Quote(price: d('201'), quotedAt: DateTime(2026, 12, 4, 14)),
+      now,
+    );
+    final o = await repo.overview(const AllPortfolios(), ChartRange.all);
+    // 20 × 201 − 3020 of cost: average cost (1000 + 10 + 2000 + 10) / 20.
+    expect(o.holdings.single.changeUsd, d('1000'));
+    expect(
+      o.holdings.single.changePct.toStringAsFixed(6),
+      (d('1000') / d('3020'))
+          .toDecimal(scaleOnInfinitePrecision: 10)
+          .toStringAsFixed(6),
+    );
+
+    // A net dividend adds to both: (1000 + 208) / 3020 = 40%.
+    await repo.addMovement(
+      aapl,
+      AssetMovement.dividend(
+        id: 'x',
+        portfolioId: main,
+        occurredAt: DateTime(2025, 5, 1),
+        netAmount: d('208'),
+        taxWithheld: d('89'),
+      ),
+    );
+    final h = (await repo.overview(
+      const AllPortfolios(),
+      ChartRange.all,
+    )).holdings.single;
+    expect(h.changeUsd, d('1208'));
+    expect(h.changePct, d('0.4'));
+  });
+
+  test('a range shows the stock\'s move and what the position made', () async {
+    // Down from 160 on Jan 1; bought 10 at 57.575 in April; now 126.26.
+    await deposit(main, '1000', DateTime(2026, 1, 2));
+    await store.savePoints(aapl, [
+      PricePoint(DateTime(2025, 12, 31, 21), d('160')),
+    ]);
+    await buy(aapl, main, '10', '57.575', DateTime(2026, 4, 10), fee: '0.1');
+    await store.saveQuote(
+      aapl,
+      Quote(price: d('126.26'), quotedAt: DateTime(2026, 12, 4, 14)),
+      now,
+    );
+    final h = (await repo.overview(
+      const AllPortfolios(),
+      ChartRange.ytd,
+    )).holdings.single;
+    expect(h.changePct.toStringAsFixed(4), '-0.2109');
+    expect(h.changeUsd, d('686.75'));
+  });
+
+  test('other ranges show what the position made in that range', () async {
+    await deposit(main, '5000', DateTime(2025, 1, 2));
+    await buy(aapl, main, '10', '100', DateTime(2025, 1, 10));
+    // A year ago it was at 150; now 135: down 10% in the year, still a gain.
+    await store.savePoints(aapl, [
+      PricePoint(now.subtract(const Duration(days: 366)), d('150')),
+    ]);
+    await store.saveQuote(
+      aapl,
+      Quote(price: d('135'), quotedAt: DateTime(2026, 12, 4, 14)),
+      now,
+    );
+    final h = (await repo.overview(
+      const AllPortfolios(),
+      ChartRange.y1,
+    )).holdings.single;
+    expect(h.changePct, d('-0.1'));
+    expect(h.changeUsd, d('-150'));
+    // With "ALL", the same holding is a gain against its cost of 100.
+    final all = (await repo.overview(
+      const AllPortfolios(),
+      ChartRange.all,
+    )).holdings.single;
+    expect(all.changeUsd, d('350'));
+    expect(all.changePct, d('0.35'));
+  });
 
   test('1D compares with the previous close, not with 24 h ago', () async {
     await buy(aapl, main, '10', '100', DateTime(2026, 6, 1));
@@ -378,5 +464,217 @@ void main() {
       d('204'),
       d('204'), // the current price, at now
     ]);
+  });
+
+  test('history lists trades and cash of the scope, newest first', () async {
+    final other = (await repo.createPortfolio('Largo plazo')).id;
+    await deposit(main, '1000', DateTime(2026, 12, 1));
+    await buy(aapl, main, '2', '200', DateTime(2026, 12, 2), fee: '1');
+    await deposit(other, '500', DateTime(2026, 12, 3), c: 'PEN');
+    await repo.addMovement(
+      aapl,
+      AssetMovement.sell(
+        id: 'x',
+        portfolioId: main,
+        occurredAt: DateTime(2026, 12, 3),
+        quantity: d('1'),
+        unitPrice: d('250'),
+      ),
+    );
+
+    final all = await repo.history(const AllPortfolios());
+    expect(all.entries.map((e) => e.kind), [
+      EntryKind.sell, // same date as the PEN deposit, but recorded later
+      EntryKind.deposit,
+      EntryKind.buy,
+      EntryKind.deposit,
+    ]);
+    final sell = (all.entries.first as TradeEntry).line as SellLine;
+    expect(sell.realized, d('49.5')); // 250 − (401 / 2)
+    expect(all.portfolioNames[other], 'Largo plazo');
+    expect(all.currencies, ['PEN', 'USD']);
+    expect(all.assets, [aapl]);
+
+    final one = await repo.history(SinglePortfolio(other));
+    expect(one.entries.single, isA<CashEntry>());
+  });
+
+  group('editing and deleting (R-43)', () {
+    Future<AssetMovement> only(MovementType t, [String? pid]) async =>
+        (await repo.movementsOf(
+          pid ?? main,
+          aapl,
+        )).singleWhere((m) => m.type == t);
+
+    Future<void> sell(String qty, DateTime at) => repo.addMovement(
+      aapl,
+      AssetMovement.sell(
+        id: 'x',
+        portfolioId: main,
+        occurredAt: at,
+        quantity: d(qty),
+        unitPrice: d('250'),
+      ),
+    );
+
+    test('editing a buy recomputes cash', () async {
+      await deposit(main, '1000', DateTime(2026, 12, 1));
+      await buy(aapl, main, '2', '200', DateTime(2026, 12, 2));
+      final b = await only(MovementType.buy);
+      await repo.updateMovement(
+        aapl,
+        AssetMovement.buy(
+          id: b.id,
+          portfolioId: main,
+          occurredAt: b.occurredAt,
+          quantity: d('3'),
+          unitPrice: d('100'),
+          fee: d('1'),
+          note: 'corregido',
+        ),
+      );
+      final edited = await only(MovementType.buy);
+      expect(edited.quantity, d('3'));
+      expect(edited.note, 'corregido');
+      expect((await repo.cash(main)).single.amount, d('699'));
+    });
+
+    test('an edit that leaves a later sell short is rejected', () async {
+      await buy(aapl, main, '2', '200', DateTime(2026, 12, 1));
+      await sell('2', DateTime(2026, 12, 3));
+      final b = await only(MovementType.buy);
+      expect(
+        repo.updateMovement(
+          aapl,
+          AssetMovement.buy(
+            id: b.id,
+            portfolioId: main,
+            occurredAt: b.occurredAt,
+            quantity: d('1'),
+            unitPrice: d('200'),
+          ),
+        ),
+        throwsA(isA<OversellException>()),
+      );
+      await pumpEventQueue();
+      expect((await only(MovementType.buy)).quantity, d('2'));
+    });
+
+    test('moving a buy to another portfolio checks both', () async {
+      final other = (await repo.createPortfolio('Largo plazo')).id;
+      await buy(aapl, main, '2', '200', DateTime(2026, 12, 1));
+      final b = await only(MovementType.buy);
+      AssetMovement moved(String pid) => AssetMovement.buy(
+        id: b.id,
+        portfolioId: pid,
+        occurredAt: b.occurredAt,
+        quantity: b.quantity,
+        unitPrice: b.unitPrice,
+      );
+      await repo.updateMovement(aapl, moved(other));
+      expect(await repo.movementsOf(main, aapl), isEmpty);
+      expect((await only(MovementType.buy, other)).quantity, d('2'));
+
+      // Back to main with a sell there that the buy no longer covers.
+      await repo.updateMovement(aapl, moved(main));
+      await sell('2', DateTime(2026, 12, 2));
+      await expectLater(
+        repo.updateMovement(aapl, moved(other)),
+        throwsA(isA<OversellException>()),
+      );
+      expect(await repo.movementsOf(other, aapl), isEmpty);
+    });
+
+    test('deleting a buy a later sell needs is rejected', () async {
+      await buy(aapl, main, '2', '200', DateTime(2026, 12, 1));
+      await sell('1', DateTime(2026, 12, 3));
+      final b = await only(MovementType.buy);
+      await expectLater(
+        repo.deleteMovement(b.id),
+        throwsA(isA<OversellException>()),
+      );
+      expect(await repo.movementsOf(main, aapl), hasLength(2));
+
+      await repo.deleteMovement((await only(MovementType.sell)).id);
+      await repo.deleteMovement(b.id);
+      expect(await repo.movementsOf(main, aapl), isEmpty);
+    });
+
+    test('a cash movement can be edited and deleted', () async {
+      await deposit(main, '1000', DateTime(2026, 12, 1));
+      final dep =
+          (await repo.history(const AllPortfolios())).entries.single
+              as CashEntry;
+      await repo.updateCashMovement(
+        CashMovement(
+          id: dep.id,
+          portfolioId: main,
+          type: CashMovementType.withdrawal,
+          occurredAt: dep.occurredAt,
+          currency: 'PEN',
+          amount: d('50'),
+        ),
+      );
+      final cash = await repo.cash(main);
+      expect(cash.single.currency, 'PEN');
+      expect(cash.single.amount, d('-50'));
+
+      await repo.deleteMovement(dep.id);
+      expect((await repo.history(const AllPortfolios())).entries, isEmpty);
+    });
+  });
+
+  group('favorites', () {
+    test('watching an asset lists it with its price and day change', () async {
+      await repo.watch(AssetQuote(aapl, d('200')));
+      expect(await repo.isWatched(aapl), isTrue);
+      expect(await repo.isWatched(ferrey), isFalse);
+
+      // Thursday 15:00 in Lima: the session is open, so the day's change
+      // compares with Wednesday's close.
+      await store.saveQuote(
+        aapl,
+        Quote(
+          price: d('210'),
+          previousClose: d('200'),
+          quotedAt: DateTime(2026, 12, 4, 14, 59),
+        ),
+        now,
+      );
+      final list = await repo.watchlist();
+      expect(list.single.asset, aapl);
+      expect(list.single.price, d('210'));
+      expect(list.single.dayChangePct, d('0.05'));
+    });
+
+    test('favorites keep the order they were added, once each', () async {
+      await repo.watch(AssetQuote(ferrey, d('4.4')));
+      now = now.add(const Duration(minutes: 1));
+      await repo.watch(AssetQuote(aapl, d('200')));
+      await repo.watch(AssetQuote(ferrey, d('4.5')));
+      expect([for (final w in await repo.watchlist()) w.asset], [ferrey, aapl]);
+
+      await repo.unwatch(ferrey);
+      expect([for (final w in await repo.watchlist()) w.asset], [aapl]);
+      expect(await repo.isWatched(ferrey), isFalse);
+    });
+
+    test('watching a held asset keeps its own price', () async {
+      await deposit(main, '1000', DateTime(2026, 12, 1));
+      await buy(aapl, main, '1', '190', DateTime(2026, 12, 2));
+      await store.saveQuote(
+        aapl,
+        Quote(price: d('230'), quotedAt: DateTime(2026, 12, 4, 14)),
+        now,
+      );
+      await repo.watch(AssetQuote(aapl, d('180')));
+      expect(await repo.price(aapl), d('230'));
+    });
+
+    test('favorites get their prices refreshed like the holdings', () async {
+      await repo.watch(AssetQuote(ferrey, d('4.4')));
+      final tracked = await store.trackedAssets();
+      expect([for (final t in tracked) t.asset], [ferrey]);
+    });
   });
 }

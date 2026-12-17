@@ -15,14 +15,16 @@ class MarketStore {
   /// so the 60 s loop does not store one row per minute per asset.
   static const pointSpacing = Duration(minutes: 2);
 
-  /// Assets with at least one movement, with when their price was fetched.
+  /// Assets with at least one movement, plus the favorites (R-34), with
+  /// when their price was fetched.
   Future<List<({Asset asset, DateTime? fetchedAt})>> trackedAssets() async {
     final query = _db.selectOnly(_db.movements, distinct: true)
       ..addColumns([_db.movements.assetId])
       ..where(_db.movements.assetId.isNotNull());
-    final ids = [
+    final ids = {
       for (final r in await query.get()) r.read(_db.movements.assetId)!,
-    ];
+      for (final w in await _db.select(_db.watchlist).get()) w.assetId,
+    };
     if (ids.isEmpty) return [];
     final assets = await (_db.select(
       _db.assets,

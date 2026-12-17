@@ -108,6 +108,16 @@ Historial de precios para los gráficos. Lo guarda la app en cada refresco (como
 | fetched_at | datetime | |
 | | | PK (base, quote, rate_date) |
 
+### `watchlist`
+Los favoritos (R-34, D-12): activos que se siguen sin tenerlos.
+
+| Campo | Tipo | Nota |
+|---|---|---|
+| asset_id | FK → asset | PK |
+| added_at | datetime | La lista se ordena por este campo |
+
+Los activos de esta tabla entran, junto con los que tienen movimientos, en el refresco de precios, el historial de Massive y los logos.
+
 ### `setting`
 Tabla clave-valor con: `display_currency`, `auto_refresh`, `fx_last_auto_fetch_date`, etc. Las API keys **no** van aquí: se guardan en el almacenamiento seguro.
 
@@ -129,6 +139,7 @@ SELL:  avg       = cost / qty               # costo promedio vigente a esa fecha
 
 - **Costo promedio:** cost / qty.
 - **P&L no realizado:** qty × precio actual − cost.
+- **Ganancias totales (rendimiento total):** P&L no realizado + P&L realizado + dividendos netos. El impuesto retenido no cuenta, porque nunca entró al portafolio. El % es sobre el total invertido (la suma de todas las compras con su comisión).
 - **Variación del día:** qty × (precio − previous_close). El rango 1D ("Hoy") compara cada activo con el cierre anterior a la última sesión que ya abrió: durante o después de la sesión del martes, el cierre del lunes; el fin de semana, el del jueves, para que siga viéndose la variación del viernes. En cripto, 24 h atrás. El gráfico de un portafolio empieza en el cierre más antiguo de los mercados que tiene.
 - **Precios por unidad:** en cripto se muestran con hasta 8 decimales (mínimo 2); en el resto, con 2. Los totales siempre con 2.
 - **% informativo de cada compra (R-49):** (q × precio actual) − (q × p + fee), dividido por (q × p + fee). Solo se muestra en el detalle del activo y nunca entra en los totales.
@@ -139,6 +150,7 @@ SELL:  avg       = cost / qty               # costo promedio vigente a esa fecha
 
 ### Historial y cambio del encabezado
 - El valor de un portafolio en un momento t es: Σ (cantidad que se tenía en t × precio en t) + cash en t. El precio en t es el último `price_point` anterior a t. Antes del primer punto se usa el precio de la última compra o venta, que es real. Una compra a $0 (un regalo o una recompensa) no cuenta como precio. Cada cotización guarda también su cierre anterior como `price_point`, fechado en el cierre de la sesión previa (24 h antes en cripto). Así la variación del día es correcta desde la primera actualización, aunque la app no haya guardado un día entero de precios. Con la key de Massive, además, se guardan los cierres diarios de 2 años (fechados al cierre de cada sesión) y los precios por hora de la última semana dentro de la sesión regular.
+- Cada fila de la lista de posiciones muestra el ticker, "cantidad | precio", el valor de mercado en USD y, debajo, un monto y un % ("+713.20  −20.10%"). En 1D, 1W, 1M, YTD y 1Y (todos igual): el **%** es lo que se movió la acción en el rango (precio actual contra el precio al inicio; en "1D", contra el cierre anterior de su mercado) y el **monto** es lo que ganó o perdió la posición en el rango: valor actual − valor al inicio − compras del rango + ventas del rango + dividendos netos cobrados en el rango (las comisiones cuentan como costo). Una compra hecha dentro del rango cuenta desde su propio precio, así que los dos pueden tener signo distinto: si la acción cayó 20 % en el año pero se compró en el punto bajo, YTD muestra −20 % y un monto positivo. Cada uno lleva su color. Los dividendos importan sobre todo en fondos como SGOV, cuyo precio casi no se mueve y reparte su rendimiento. En "ALL", el monto es la ganancia contra el costo promedio ponderado con comisiones (el P&L no realizado) más todos los dividendos netos cobrados, y el % es ese monto sobre el costo. Este monto por fila es informativo: los totales y reportes (P&L no realizado, realizado y dividendos) siguen separados y con costo promedio.
 - El cambio del encabezado en un rango resta los depósitos y retiros de ese rango: cambio = (valor final − valor inicial) − (flujos netos del rango). El % se calcula sobre el valor inicial más lo depositado. Un cambio de moneda no es un flujo.
 
 ### Consolidado (todos los portafolios)
@@ -176,7 +188,7 @@ La búsqueda solo devuelve resultados con precio: Finnhub cotiza los primeros 6 
 La navegación es una tab bar inferior con 4 pestañas y un botón **+** global para registrar operaciones.
 
 ```
-[ Resumen ]  [ Portafolios ]  [ Buscar ]  [ Ajustes ]          (+)
+[ Resumen ]  [ Portafolios ]  [ Favoritos ]  [ Ajustes ]       (+)
 ```
 
 1. **Resumen (consolidado)**
@@ -193,23 +205,25 @@ La navegación es una tab bar inferior con 4 pestañas y un botón **+** global 
      - *Movimientos:* todo el historial, con filtros.
    - en el menú: renombrar y archivar.
 
-3. **Detalle de activo** (dentro de un portafolio o consolidado): el resumen de la posición y la línea de tiempo de compras, ventas y dividendos, con el % de cada compra (R-48 y R-49). Tiene accesos directos a Comprar, Vender y Dividendo.
+   - **Movimientos** (R-24): se abre con el ícono de historial de la pantalla Portafolio y arranca en el portafolio seleccionado. Lista todas las compras, ventas, dividendos, depósitos, retiros y cambios, agrupados por mes, con chips de portafolio y de tipo (Todos · Compras · Ventas · Dividendos · Cash) y filtros de moneda, activo y fechas. Un cambio de moneda cuenta para sus dos monedas. Al tocar cualquier movimiento se abre su formulario ya lleno para editarlo o eliminarlo (R-43); lo mismo en la línea de tiempo del detalle de activo. Editar o eliminar se rechaza sin cambiar nada si deja alguna venta sin cantidad suficiente, incluso al mover una operación de portafolio.
+
+3. **Detalle de activo** (dentro de un portafolio o consolidado): el resumen de la posición y la línea de tiempo de compras, ventas y dividendos, con el % de cada compra (R-48 y R-49). Tiene accesos directos a Comprar, Vender y Dividendo. Con pull-to-refresh se pide el precio de ese activo (aunque no se tenga) y, en segundo plano, se completa su historial (Massive para EE. UU., CoinGecko para cripto); el gráfico se actualiza al terminar.
 
 4. **Registrar operación** (hoja modal que se abre desde **+** o desde el detalle):
    - Tipo: Compra · Venta · Dividendo · Depósito · Retiro · Cambio.
    - Portafolio, activo (abre Buscar) y fecha.
    - Compra o venta: cantidad, más **precio por unidad ⇄ monto total** (se llena uno y la app calcula el otro), más la comisión.
-   - Dividendo: neto e impuesto, y la app muestra el bruto.
+   - Dividendo: total bruto e impuesto, y la app calcula el neto (lo que entra al cash).
    - Antes de guardar se ve una **vista previa**: el total y cómo queda el cash después.
 
-5. **Buscar**: un buscador único con chips de mercado (Todos · EE. UU. · BVL · Cripto). Cada resultado muestra el precio actual, y al tocarlo se abre el detalle o se registra una compra. Al final hay una opción para *"Agregar activo manual"*.
+5. **Favoritos** (R-34, reemplaza a la pestaña Buscar): la lista de favoritos con el precio en la moneda del activo y la variación del día. La lupa abre el buscador (chips Todos · EE. UU. · BVL · Cripto) y el activo elegido se agrega a la lista. Al tocar un favorito se abre su detalle (consolidado); deslizarlo a la izquierda lo quita, con opción de deshacer. Pull-to-refresh actualiza los precios. El detalle de cualquier activo tiene una estrella para agregarlo o quitarlo. Al final del buscador queda pendiente la opción *"Agregar activo manual"* (R-33).
 
 6. **Ajustes**:
    - API keys (Finnhub y CoinGecko).
    - Moneda de visualización y refresco automático.
    - Tipo de cambio: el valor actual y su fecha, más los botones **Actualizar** y **Editar manual**.
    - Portafolios archivados.
-   - Exportar a CSV y respaldar o restaurar la base de datos.
+   - Datos: crear respaldo (JSON, D-11, guardado con el diálogo del sistema donde el usuario elija) y restaurar (elige el archivo, muestra su fecha y contenido, y pide confirmación porque reemplaza todo). Importar CSV de Delta. Exportar a CSV queda pendiente.
 
 ## 6. Alcance del MVP
 

@@ -136,6 +136,50 @@ void main() {
     });
   });
 
+  group('FxService', () {
+    String bcrp(String period, String value) => jsonEncode({
+      'periods': [
+        {
+          'name': period,
+          'values': [value],
+        },
+        {
+          'name': '17.Dic.26',
+          'values': ['n.d.'],
+        },
+      ],
+    });
+
+    test('refresh says whether the BCRP has a newer rate', () async {
+      final store = MarketStore(memoryDb());
+      var body = bcrp('15.Dic.26', '3.478');
+      final now = DateTime(2026, 12, 17, 8, 49);
+      final fx = FxService(
+        store: store,
+        provider: BcrpFxProvider(
+          MockClient((_) async => http.Response.bytes(utf8.encode(body), 200)),
+        ),
+        now: () => now,
+      );
+
+      final first = await fx.fetchNow();
+      expect(first.newer, isTrue);
+      expect(first.rate.usdPen, d('3.478'));
+
+      // Same date again: the BCRP has not published the 16th or 17th yet.
+      final again = await fx.fetchNow();
+      expect(again.newer, isFalse);
+      final stored = (await store.latestFx())!;
+      expect(stored.date, DateTime(2026, 12, 15));
+      expect(stored.fetchedAt, now);
+
+      body = bcrp('16.Dic.26', '3.481');
+      final later = await fx.fetchNow();
+      expect(later.newer, isTrue);
+      expect((await store.latestFx())!.usdPen, d('3.481'));
+    });
+  });
+
   group('PriceService', () {
     late AppDatabase db;
     late MarketStore store;
@@ -181,6 +225,28 @@ void main() {
       await s.refresh();
       expect(us.calls, 1, reason: 'closed: already has the last close');
       expect(crypto.calls, 2, reason: '24/7');
+    });
+
+    test('one asset can be refreshed even if it is not held', () async {
+      const msft = Asset(
+        symbol: 'MSFT',
+        name: 'Microsoft',
+        market: Market.us,
+        kind: AssetKind.stock,
+        currency: 'USD',
+      );
+      final us = _Fake(Market.us, d('410'));
+      final result = await service([us]).refreshAsset(msft);
+      expect(result.errors, isEmpty);
+      expect(us.calls, 1);
+      expect(await repo.price(msft), d('410'));
+      expect(await repo.price(aapl), d('100'), reason: 'only that asset');
+
+      final failed = await service([
+        _Fake(Market.us, null, error: 'Falta la API key'),
+      ]).refreshAsset(msft);
+      expect(failed.errors, {Market.us: 'Falta la API key'});
+      expect(await repo.price(msft), d('410'), reason: 'the cached price');
     });
 
     test('force fetches every market', () async {

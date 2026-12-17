@@ -48,22 +48,25 @@ class HistoryService {
   final DateTime Function() _now;
   final Future<void> Function(Duration) _wait;
 
-  /// The assets that [sync] would fetch now.
-  Future<List<Asset>> due() async {
+  /// The assets that [sync] would fetch now: the held ones, or just [only]
+  /// (an asset's detail, held or not).
+  Future<List<Asset>> due({Asset? only}) async {
     if (!await massive.hasKey()) return const [];
     final mark = _mark(_now());
+    final candidates = only != null
+        ? [only]
+        : [for (final t in await store.trackedAssets()) t.asset];
     return [
-      for (final t in await store.trackedAssets())
-        if (t.asset.market == Market.us &&
-            await store.setting(_key(t.asset)) != mark)
-          t.asset,
+      for (final a in candidates)
+        if (a.market == Market.us && await store.setting(_key(a)) != mark) a,
     ];
   }
 
   Future<HistorySyncResult> sync({
+    Asset? only,
     void Function(int done, int total)? onProgress,
   }) async {
-    final assets = await due();
+    final assets = await due(only: only);
     var done = 0;
     var first = true;
     Future<List<({DateTime start, Decimal close})>> get(

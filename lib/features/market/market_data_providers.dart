@@ -17,6 +17,7 @@ import '../portfolio/portfolio_providers.dart';
 import '../search/search_providers.dart';
 import '../settings/settings_providers.dart';
 import '../transaction/transaction_providers.dart';
+import '../watchlist/watchlist_providers.dart';
 
 final priceServiceProvider = Provider<PriceService>((ref) {
   final client = ref.watch(httpClientProvider);
@@ -96,8 +97,14 @@ class HistorySync extends Notifier<HistoryStatus> {
   /// Brings the history of the held US assets up to date (see
   /// [HistoryService]). Takes about 30 s per asset the first time, because
   /// of the free plan's limit; the charts fill in as it goes.
-  Future<void> run() async {
-    if (state.running) return;
+  ///
+  /// With [again] (after a restore), a run already going is followed by a
+  /// new pass: it chose its assets before the data changed.
+  Future<void> run({bool again = false}) async {
+    if (state.running) {
+      if (again) _again = true;
+      return;
+    }
     state = const HistoryStatus(running: true);
     final market = ref.read(marketRefreshProvider.notifier);
     try {
@@ -118,7 +125,13 @@ class HistorySync extends Notifier<HistoryStatus> {
     } catch (e) {
       state = HistoryStatus(error: '$e', at: DateTime.now());
     }
+    if (_again) {
+      _again = false;
+      await run();
+    }
   }
+
+  bool _again = false;
 }
 
 final historySyncProvider = NotifierProvider<HistorySync, HistoryStatus>(
@@ -191,6 +204,35 @@ class MarketRefresh extends Notifier<RefreshStatus> {
     invalidateMarketViews();
   }
 
+  /// The pull-to-refresh of an asset's detail: its price now, then its
+  /// history in the background (Massive's free plan spaces requests ~12 s
+  /// apart, too long to hold the spinner). Returns an error to show, or
+  /// null.
+  Future<String?> refreshAsset(Asset asset) async {
+    String? error;
+    try {
+      final result = await ref.read(priceServiceProvider).refreshAsset(asset);
+      error = result.errors[asset.market];
+    } catch (e) {
+      error = '$e';
+    }
+    invalidateMarketViews();
+    // The full sync of Ajustes is already fetching it; don't double up on
+    // the rate limit.
+    if (!ref.read(historySyncProvider).running) {
+      unawaited(
+        ref
+            .read(historyServiceProvider)
+            .sync(only: asset)
+            .then((r) {
+              if (r.updated > 0) invalidateMarketViews();
+            })
+            .catchError((Object _) {}),
+      );
+    }
+    return error;
+  }
+
   /// Downloads the logos still missing for the assets with movements. Runs
   /// after every refresh: with nothing missing it makes no request, and
   /// after a failure [LogoService] waits a few minutes.
@@ -214,10 +256,11 @@ class MarketRefresh extends Notifier<RefreshStatus> {
     }
   }
 
-  Future<void> fetchFx() async {
-    await ref.read(fxServiceProvider).fetchNow();
+  Future<FxFetch> fetchFx() async {
+    final result = await ref.read(fxServiceProvider).fetchNow();
     ref.invalidate(fxRateProvider);
     invalidateMarketViews();
+    return result;
   }
 
   Future<void> setManualFx(Decimal usdPen) async {
@@ -231,6 +274,7 @@ class MarketRefresh extends Notifier<RefreshStatus> {
     ref.invalidate(assetDetailProvider);
     ref.invalidate(tradeContextProvider);
     ref.invalidate(portfolioCashProvider);
+    ref.invalidate(watchlistProvider);
   }
 }
 

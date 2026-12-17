@@ -10,6 +10,7 @@ import '../../core/format/labels.dart';
 import '../asset_detail/asset_detail_screen.dart';
 import '../cash/cash_screen.dart';
 import '../market/market_data_providers.dart';
+import '../movements/movements_screen.dart';
 import '../transaction/asset_picker_screen.dart';
 import '../transaction/transaction_screen.dart';
 import 'portfolio_providers.dart';
@@ -87,6 +88,17 @@ class _PortfolioOverviewScreenState
                             fontWeight: FontWeight.w800,
                             letterSpacing: -0.8,
                             color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Movimientos',
+                        icon: const Icon(Icons.receipt_long_outlined, size: 26),
+                        color: AppColors.textPrimary,
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                MovementsScreen(initialScope: scope),
                           ),
                         ),
                       ),

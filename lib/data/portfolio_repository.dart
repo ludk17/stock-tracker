@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 
+import '../domain/models/ledger.dart';
 import '../domain/models/models.dart';
 import '../domain/models/movements.dart';
 
@@ -29,12 +30,26 @@ abstract interface class PortfolioRepository {
     ChartRange range,
   );
 
+  /// Every movement in [scope] (trades and cash), newest first (R-24).
+  Future<MovementHistory> history(PortfolioScope scope);
+
   /// Saves an asset picked in the search (R-32) with the price the search
   /// returned, so its detail and trades can open.
   Future<void> registerAsset(AssetQuote quote);
 
   /// Last known price of [asset].
   Future<Decimal> price(Asset asset);
+
+  /// The favorites (R-34), in the order they were added.
+  Future<List<WatchItem>> watchlist();
+
+  Future<bool> isWatched(Asset asset);
+
+  /// Adds an asset to the favorites, saving it first with the price the
+  /// search returned. Adding one already there changes nothing.
+  Future<void> watch(AssetQuote quote);
+
+  Future<void> unwatch(Asset asset);
 
   /// Buys, sells and dividends of [asset] in one portfolio.
   Future<List<AssetMovement>> movementsOf(String portfolioId, Asset asset);
@@ -48,6 +63,19 @@ abstract interface class PortfolioRepository {
 
   /// Records a deposit, withdrawal or currency exchange.
   Future<void> addCashMovement(CashMovement movement);
+
+  /// Replaces a saved buy, sell or dividend of [asset] (same id) with
+  /// [movement], which may move it to another portfolio. Throws
+  /// [OversellException], and changes nothing, if any position would go
+  /// below zero (R-43).
+  Future<void> updateMovement(Asset asset, AssetMovement movement);
+
+  /// Replaces a saved deposit, withdrawal or exchange (same id).
+  Future<void> updateCashMovement(CashMovement movement);
+
+  /// Deletes a saved movement of any kind. Throws [OversellException], and
+  /// deletes nothing, if a later sell would be left without enough held.
+  Future<void> deleteMovement(String id);
 
   /// Records many movements at once (an import), all or nothing. Throws
   /// [OversellException] if any position would go below zero.

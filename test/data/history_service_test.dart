@@ -155,6 +155,22 @@ void main() {
     expect(calls.first.url.path, contains('/day/2026-12-01/2026-12-07'));
   });
 
+  test('one asset can be synced even if it is not held', () async {
+    const spy = Asset(
+      symbol: 'SPY',
+      name: 'SPDR S&P 500',
+      market: Market.us,
+      kind: AssetKind.etf,
+      currency: 'USD',
+    );
+    final r = await service().sync(only: spy);
+    expect(r.updated, 1);
+    expect(calls.every((c) => c.url.path.contains('/SPY/')), isTrue);
+    calls.clear();
+    await service().sync(only: spy);
+    expect(calls, isEmpty, reason: 'already synced today');
+  });
+
   test('a rate limit waits a minute and retries once', () async {
     responses = [429];
     final r = await service().sync();

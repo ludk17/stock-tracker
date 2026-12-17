@@ -32,6 +32,20 @@ String formatPrice(Decimal price, String currency, {bool crypto = false}) {
   return '$sign${currencySymbol(currency)}$whole.$frac';
 }
 
+/// Formats an amount with 2 decimals and no currency symbol, signed:
+/// "+1,632.01", "−12.50".
+String formatSignedAmount(Decimal amount) {
+  final rounded = amount.round(scale: 2);
+  final digits = NumberFormat(
+    '#,##0.00',
+    'en_US',
+  ).format(rounded.abs().toDouble());
+  final sign = rounded < Decimal.zero
+      ? '−'
+      : (rounded > Decimal.zero ? '+' : '');
+  return '$sign$digits';
+}
+
 /// Formats a fraction (0.0123 = 1.23%) as a percentage.
 String formatPercent(Decimal fraction, {bool signed = true}) {
   final pct = (fraction * Decimal.fromInt(100)).round(scale: 2);

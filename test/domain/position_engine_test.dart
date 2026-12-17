@@ -58,6 +58,24 @@ void main() {
     expect(sellLine.realizedPct, d('0.1818181818'));
   });
 
+  test('total gain includes net dividends, not the tax withheld', () {
+    final r = computePosition([
+      buy(1, '10', '100'),
+      AssetMovement.dividend(
+        id: 'd2',
+        portfolioId: 'p1',
+        occurredAt: day(2),
+        netAmount: d('35'),
+        taxWithheld: d('15'),
+      ),
+    ], d('100'));
+
+    expect(r.summary.unrealized, Decimal.zero);
+    expect(r.summary.dividendsNet, d('35'));
+    expect(r.summary.totalGain, d('35'));
+    expect(r.summary.totalGainPct, d('0.035'));
+  });
+
   test('fees are part of cost basis and reduce sale proceeds', () {
     final r = computePosition([
       buy(1, '10', '100', fee: '5'),

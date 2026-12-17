@@ -160,4 +160,91 @@ void main() {
       },
     );
   });
+
+  group('positionChange', () {
+    final jan1 = DateTime(2026);
+    AssetMovement buy(
+      String qty,
+      String price,
+      DateTime at, {
+      String fee = '0',
+    }) => AssetMovement.buy(
+      id: 'b',
+      portfolioId: '1',
+      occurredAt: at,
+      quantity: d(qty),
+      unitPrice: d(price),
+      fee: d(fee),
+    );
+
+    test('bought at the year low: a gain though the stock is down', () {
+      // At 160 on Jan 1, bought 10 at 57.575 in April, now 126.26.
+      final track = AssetTrack(
+        asset: btc,
+        movements: [buy('10', '57.575', DateTime(2026, 4, 10), fee: '0.1')],
+        prices: [PricePoint(DateTime(2025, 12, 31), d('160'))],
+        current: d('126.26'),
+      );
+      // 1262.60 − 575.85, not 10 × (126.26 − 160).
+      expect(positionChange(track, jan1, now), d('686.75'));
+    });
+
+    test('held the whole range: quantity × the price change', () {
+      final track = AssetTrack(
+        asset: btc,
+        movements: [buy('10', '100', DateTime(2025, 6, 1))],
+        prices: [PricePoint(DateTime(2025, 12, 31), d('150'))],
+        current: d('135'),
+      );
+      expect(positionChange(track, jan1, now), d('-150'));
+    });
+
+    test('net dividends received in the range add to it', () {
+      final track = AssetTrack(
+        asset: btc,
+        movements: [
+          buy('29', '100.5', DateTime(2025, 6, 1)),
+          AssetMovement.dividend(
+            id: 'd1',
+            portfolioId: '1',
+            occurredAt: DateTime(2025, 12, 5),
+            netAmount: d('6'),
+            taxWithheld: d('2.57'),
+          ),
+          AssetMovement.dividend(
+            id: 'd2',
+            portfolioId: '1',
+            occurredAt: DateTime(2026, 2, 6),
+            netAmount: d('6.56'),
+            taxWithheld: d('2.81'),
+          ),
+        ],
+        prices: [PricePoint(DateTime(2025, 12, 31), d('100.5'))],
+        current: d('100.6'),
+      );
+      // 29 × 0.1 of price, plus only this year's dividend.
+      expect(positionChange(track, jan1, now), d('9.46'));
+    });
+
+    test('a sell within the range counts what it brought in', () {
+      final track = AssetTrack(
+        asset: btc,
+        movements: [
+          buy('10', '100', DateTime(2025, 6, 1)),
+          AssetMovement.sell(
+            id: 's',
+            portfolioId: '1',
+            occurredAt: DateTime(2026, 6, 1),
+            quantity: d('4'),
+            unitPrice: d('130'),
+            fee: d('2'),
+          ),
+        ],
+        prices: [PricePoint(DateTime(2025, 12, 31), d('120'))],
+        current: d('140'),
+      );
+      // 6 × 140 − 10 × 120 + (4 × 130 − 2) = 840 − 1200 + 518.
+      expect(positionChange(track, jan1, now), d('158'));
+    });
+  });
 }

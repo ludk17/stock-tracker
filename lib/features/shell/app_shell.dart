@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/theme/app_theme.dart';
 import '../market/market_data_providers.dart';
 import '../portfolio/portfolio_overview_screen.dart';
 import '../settings/settings_screen.dart';
+import '../watchlist/watchlist_screen.dart';
 
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
@@ -83,7 +83,7 @@ class _AppShellState extends ConsumerState<AppShell>
         index: _index,
         children: const [
           PortfolioOverviewScreen(),
-          _Placeholder(title: 'Buscar', icon: Icons.search),
+          WatchlistScreen(),
           SettingsScreen(),
         ],
       ),
@@ -97,33 +97,14 @@ class _AppShellState extends ConsumerState<AppShell>
             selectedIcon: Icon(Icons.pie_chart),
             label: 'Portafolio',
           ),
-          NavigationDestination(icon: Icon(Icons.search), label: 'Buscar'),
+          NavigationDestination(
+            icon: Icon(Icons.star_outline),
+            selectedIcon: Icon(Icons.star),
+            label: 'Favoritos',
+          ),
           NavigationDestination(icon: Icon(Icons.tune), label: 'Ajustes'),
         ],
       ),
     );
   }
-}
-
-class _Placeholder extends StatelessWidget {
-  const _Placeholder({required this.title, required this.icon});
-
-  final String title;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 40, color: AppColors.textTertiary),
-          const SizedBox(height: AppSpacing.md),
-          Text(title, style: AppTextStyles.title),
-          const SizedBox(height: AppSpacing.xs),
-          const Text('Próximamente', style: AppTextStyles.caption),
-        ],
-      ),
-    ),
-  );
 }

@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 
 import '../../domain/models/models.dart';
+import '../../domain/models/movements.dart';
 
 String marketLabel(Market m) => switch (m) {
   Market.us => 'EE. UU.',
@@ -13,6 +14,15 @@ String kindLabel(AssetKind k) => switch (k) {
   AssetKind.etf => 'ETF',
   AssetKind.crypto => 'Cripto',
 };
+
+String cashMovementLabel(CashMovementType t) => switch (t) {
+  CashMovementType.deposit => 'Depósito',
+  CashMovementType.withdrawal => 'Retiro',
+  CashMovementType.exchange => 'Cambio',
+};
+
+/// "diciembre 2026", for month headers.
+String formatMonth(DateTime t) => DateFormat('MMMM yyyy', 'es').format(t);
 
 /// Date of a chart point, with the precision that suits the range.
 String formatPointTime(DateTime t, ChartRange range) {
@@ -29,3 +39,13 @@ String formatDate(DateTime t) => DateFormat('d MMM yyyy', 'es').format(t);
 String formatTime(DateTime t) => DateFormat('HH:mm', 'es').format(t);
 
 String formatDateTime(DateTime t) => '${formatDate(t)}, ${formatTime(t)}';
+
+/// "1 – 8 dic 2026", "28 nov – 8 dic 2026" or "1 dic 2025 – 8 dic 2026".
+String formatDateRange(DateTime from, DateTime to) {
+  final end = formatDate(to);
+  if (from.year != to.year) return '${formatDate(from)} – $end';
+  final start = from.month == to.month
+      ? DateFormat('d', 'es').format(from)
+      : DateFormat('d MMM', 'es').format(from);
+  return '$start – $end';
+}

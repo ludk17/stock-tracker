@@ -36,6 +36,7 @@ void main() {
       price: d('1'),
       marketValueUsd: d(value),
       changePct: Decimal.zero,
+      changeUsd: d('10'),
     );
     const other = Asset(
       symbol: 'BTC',
@@ -54,6 +55,7 @@ void main() {
     expect(result.map((e) => e.asset.symbol), ['BTC', 'VOO']);
     expect(result[1].quantity, d('3'));
     expect(result[1].marketValueUsd, d('300'));
+    expect(result[1].changeUsd, d('20'));
   });
 
   test('sumCash groups by currency with USD first', () {

@@ -11,9 +11,10 @@ import '../../domain/models/models.dart';
 import '../../domain/models/movements.dart';
 import '../transaction/transaction_screen.dart';
 import 'asset_detail_providers.dart';
-import 'widgets/movement_tile.dart';
+import '../../core/widgets/movement_tile.dart';
 import 'widgets/position_stats.dart';
 import '../market/market_data_providers.dart';
+import '../watchlist/watchlist_providers.dart';
 
 /// Detail of one asset within a scope: price chart, position and the
 /// timeline of buys, sells and dividends. Amounts are in the asset's currency.
@@ -58,6 +59,14 @@ class _AssetDetailScreenState extends ConsumerState<AssetDetailScreen> {
           asset: asset,
           logo: ref.watch(logoOfProvider)(asset),
         ),
+        actions: [
+          _StarButton(
+            watched: ref.watch(isWatchedProvider(asset)).value,
+            onPressed: detail == null
+                ? null
+                : (on) => _setWatched(AssetQuote(asset, detail.price), on),
+          ),
+        ],
       ),
       body: detail == null
           ? Center(
@@ -65,82 +74,94 @@ class _AssetDetailScreenState extends ConsumerState<AssetDetailScreen> {
                   ? Text('No se pudo cargar: ${async.error}')
                   : const CircularProgressIndicator(),
             )
-          : ListView(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.only(bottom: 96),
-              children: [
-                const SizedBox(height: AppSpacing.md),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.sm,
-                  ),
-                  child: PositionStats(
-                    summary: detail.position.summary,
-                    currency: asset.currency,
-                    crypto: asset.market == Market.crypto,
-                  ),
+          : RefreshIndicator(
+              color: AppColors.textPrimary,
+              backgroundColor: AppColors.surfaceHigh,
+              onRefresh: _refresh,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics(),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
-                    AppSpacing.xl,
-                    AppSpacing.lg,
-                    AppSpacing.lg,
-                  ),
-                  child: ValueHeader(
-                    label: 'Precio',
-                    currency: asset.currency,
-                    crypto: asset.market == Market.crypto,
-                    data: ValueHeaderData.fromSeries(
-                      series: detail.priceHistory,
-                      current: detail.price,
-                      range: _range,
-                      scrub: _scrub,
+                padding: const EdgeInsets.only(bottom: 96),
+                children: [
+                  const SizedBox(height: AppSpacing.md),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                    ),
+                    child: PositionStats(
+                      summary: detail.position.summary,
+                      currency: asset.currency,
+                      crypto: asset.market == Market.crypto,
                     ),
                   ),
-                ),
-                if (detail.priceHistory.length < 2)
-                  const ChartPlaceholder(
-                    message:
-                        'Todavía no hay historial de precios para este rango. '
-                        'La app lo va guardando cada vez que actualiza los '
-                        'precios.',
-                  )
-                else
-                  PerformanceChart(
-                    points: detail.priceHistory,
-                    onScrub: (p) => setState(() => _scrub = p),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.xl,
+                      AppSpacing.lg,
+                      AppSpacing.lg,
+                    ),
+                    child: ValueHeader(
+                      label: 'Precio',
+                      currency: asset.currency,
+                      crypto: asset.market == Market.crypto,
+                      data: ValueHeaderData.fromSeries(
+                        series: detail.priceHistory,
+                        current: detail.price,
+                        range: _range,
+                        scrub: _scrub,
+                      ),
+                    ),
                   ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
-                    AppSpacing.md,
-                    AppSpacing.lg,
-                    AppSpacing.xl,
+                  if (detail.priceHistory.length < 2)
+                    const ChartPlaceholder(
+                      message:
+                          'Todavía no hay historial de precios para este rango. '
+                          'La app lo va guardando cada vez que actualiza los '
+                          'precios.',
+                    )
+                  else
+                    PerformanceChart(
+                      points: detail.priceHistory,
+                      onScrub: (p) => setState(() => _scrub = p),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.md,
+                      AppSpacing.lg,
+                      AppSpacing.xl,
+                    ),
+                    child: SegmentedChips<ChartRange>(
+                      items: ChartRange.values,
+                      selected: _range,
+                      labelOf: (r) => r.label,
+                      size: ChipsSize.compact,
+                      onChanged: (r) => setState(() {
+                        _range = r;
+                        _scrub = null;
+                      }),
+                    ),
                   ),
-                  child: SegmentedChips<ChartRange>(
-                    items: ChartRange.values,
-                    selected: _range,
-                    labelOf: (r) => r.label,
-                    size: ChipsSize.compact,
-                    onChanged: (r) => setState(() {
-                      _range = r;
-                      _scrub = null;
-                    }),
+                  Padding(
+                    padding: AppSpacing.screenPadding,
+                    child: _Timeline(
+                      onTap: (line) => openEditTransaction(
+                        context,
+                        asset: asset,
+                        movement: line.movement,
+                      ),
+                      lines: detail.position.lines,
+                      currency: asset.currency,
+                      crypto: asset.market == Market.crypto,
+                      portfolioNames: widget.scope is AllPortfolios
+                          ? detail.portfolioNames
+                          : null,
+                    ),
                   ),
-                ),
-                Padding(
-                  padding: AppSpacing.screenPadding,
-                  child: _Timeline(
-                    lines: detail.position.lines,
-                    currency: asset.currency,
-                    crypto: asset.market == Market.crypto,
-                    portfolioNames: widget.scope is AllPortfolios
-                        ? detail.portfolioNames
-                        : null,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
       floatingActionButton: detail == null
           ? null
@@ -162,6 +183,72 @@ class _AssetDetailScreenState extends ConsumerState<AssetDetailScreen> {
               ),
               child: const Icon(Icons.add, size: 28),
             ),
+    );
+  }
+
+  Future<void> _setWatched(AssetQuote quote, bool on) async {
+    final messenger = ScaffoldMessenger.of(context);
+    await ref.read(watchlistActionsProvider).set(quote, on: on);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppColors.surfaceHigh,
+          content: Text(
+            on
+                ? '${quote.asset.symbol} agregado a favoritos'
+                : '${quote.asset.symbol} quitado de favoritos',
+            style: AppTextStyles.body,
+          ),
+        ),
+      );
+  }
+
+  /// Pull-to-refresh: this asset's price and chart.
+  Future<void> _refresh() async {
+    final error = await ref
+        .read(marketRefreshProvider.notifier)
+        .refreshAsset(widget.asset);
+    await ref.read(
+      assetDetailProvider((
+        scope: widget.scope,
+        asset: widget.asset,
+        range: _range,
+      )).future,
+    );
+    if (error == null || !mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppColors.surfaceHigh,
+          content: Text(error, style: AppTextStyles.body),
+        ),
+      );
+  }
+}
+
+/// Adds the asset to the favorites or removes it (R-34). Disabled while
+/// the state or the price is loading.
+class _StarButton extends StatelessWidget {
+  const _StarButton({required this.watched, required this.onPressed});
+
+  final bool? watched;
+  final ValueChanged<bool>? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = watched ?? false;
+    final tap = onPressed;
+    return IconButton(
+      tooltip: on ? 'Quitar de favoritos' : 'Agregar a favoritos',
+      icon: Icon(
+        on ? Icons.star : Icons.star_outline,
+        color: on ? AppColors.favorite : AppColors.textPrimary,
+      ),
+      onPressed: watched == null || tap == null ? null : () => tap(!on),
     );
   }
 }
@@ -206,9 +293,11 @@ class _Timeline extends StatelessWidget {
     required this.currency,
     required this.crypto,
     required this.portfolioNames,
+    required this.onTap,
   });
 
   final List<MovementLine> lines;
+  final ValueChanged<MovementLine> onTap;
   final String currency;
   final bool crypto;
 
@@ -229,6 +318,7 @@ class _Timeline extends StatelessWidget {
           currency: currency,
           crypto: crypto,
           portfolioName: portfolioNames?[lines[i].movement.portfolioId],
+          onTap: () => onTap(lines[i]),
         ),
       ],
     ],

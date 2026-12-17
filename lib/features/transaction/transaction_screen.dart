@@ -9,8 +9,10 @@ import '../../core/format/labels.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/asset_avatar.dart';
 import '../../core/widgets/change_badge.dart';
+import '../../core/widgets/confirm_delete.dart';
 import '../../core/widgets/form_rows.dart';
 import '../../core/widgets/segmented_chips.dart';
+import '../../core/widgets/wheel_pickers.dart';
 import '../../domain/models/models.dart';
 import '../../domain/models/movements.dart';
 import '../../domain/services/position_engine.dart';
@@ -59,14 +61,39 @@ Future<void> openTransaction(
   );
 }
 
-/// Records a buy, sell or dividend. Pops with the [MovementType] saved.
+/// Opens a saved buy, sell or dividend to change or delete it (R-43).
+Future<void> openEditTransaction(
+  BuildContext context, {
+  required Asset asset,
+  required AssetMovement movement,
+}) async {
+  final outcome = await Navigator.of(context).push<EditOutcome>(
+    MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) =>
+          TransactionScreen(editing: (asset: asset, movement: movement)),
+    ),
+  );
+  if (context.mounted) showEditOutcome(context, outcome);
+}
+
+/// A saved movement and its asset, to edit.
+typedef TradeEdit = ({Asset asset, AssetMovement movement});
+
+/// Records a buy, sell or dividend, and pops with the [MovementType] saved.
+/// With [editing], changes or deletes that movement instead, and pops with
+/// an [EditOutcome].
 class TransactionScreen extends ConsumerStatefulWidget {
   const TransactionScreen({
     super.key,
     this.initial,
     this.type = MovementType.buy,
     this.portfolioId,
+    this.editing,
   });
+
+  /// The movement being edited; null records a new one.
+  final TradeEdit? editing;
 
   /// Preselected asset (from the asset detail); null asks the user to pick.
   final AssetQuote? initial;
@@ -78,10 +105,15 @@ class TransactionScreen extends ConsumerStatefulWidget {
 }
 
 class _TransactionScreenState extends ConsumerState<TransactionScreen> {
-  late MovementType _type = widget.type;
-  late AssetQuote? _quote = widget.initial;
-  late String? _portfolioId = widget.portfolioId;
-  DateTime _date = DateTime.now();
+  late final TradeEdit? _editing = widget.editing;
+  late MovementType _type = _editing?.movement.type ?? widget.type;
+  late AssetQuote? _quote = switch (_editing) {
+    final e? => AssetQuote(e.asset, e.movement.unitPrice),
+    null => widget.initial,
+  };
+  late String? _portfolioId =
+      _editing?.movement.portfolioId ?? widget.portfolioId;
+  late DateTime _date = _editing?.movement.occurredAt ?? DateTime.now();
   _PriceMode _mode = _PriceMode.unit;
   bool _saving = false;
   String? _saveError;
@@ -89,19 +121,33 @@ class _TransactionScreenState extends ConsumerState<TransactionScreen> {
   final _qty = TextEditingController();
   final _price = TextEditingController();
   final _fee = TextEditingController();
-  final _net = TextEditingController();
+  final _gross = TextEditingController();
   final _tax = TextEditingController();
   final _note = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    if (_quote != null) _price.text = _quote!.price.toString();
+    final m = _editing?.movement;
+    if (m == null) {
+      if (_quote != null) _price.text = _quote!.price.toString();
+      return;
+    }
+    String text(Decimal v) => v == Decimal.zero ? '' : v.toString();
+    if (m.type == MovementType.dividend) {
+      _gross.text = m.grossDividend.toString();
+      _tax.text = text(m.taxWithheld);
+    } else {
+      _qty.text = m.quantity.toString();
+      _price.text = m.unitPrice.toString();
+      _fee.text = text(m.fee);
+    }
+    _note.text = m.note ?? '';
   }
 
   @override
   void dispose() {
-    for (final c in [_qty, _price, _fee, _net, _tax, _note]) {
+    for (final c in [_qty, _price, _fee, _gross, _tax, _note]) {
       c.dispose();
     }
     super.dispose();
@@ -128,10 +174,22 @@ class _TransactionScreenState extends ConsumerState<TransactionScreen> {
               .watch(tradeContextProvider((portfolioId: pid, asset: asset)))
               .value
         : null;
-    final candidate = pid == null ? null : _buildMovement(type, pid, 'preview');
+    final editing = _editing?.movement;
+    // When editing, the movement is checked against all the others.
+    final existing = ctx?.movements.where((m) => m.id != editing?.id).toList();
+    final candidate = pid == null
+        ? null
+        : _buildMovement(type, pid, editing?.id ?? 'preview');
     final preview = (candidate != null && ctx != null)
-        ? previewTrade(ctx.movements, candidate, ctx.price)
+        ? previewTrade(existing!, candidate, ctx.price)
         : null;
+    // The cash shown "before" leaves out what the edited movement did.
+    final cashBefore = ctx == null
+        ? null
+        : ctx.cashIn(currency) -
+              (editing != null && editing.portfolioId == pid
+                  ? cashEffect(editing)
+                  : Decimal.zero);
     final canSave =
         candidate != null && preview != null && preview.isValid && !_saving;
 
@@ -145,10 +203,19 @@ class _TransactionScreenState extends ConsumerState<TransactionScreen> {
           icon: const Icon(Icons.close),
           onPressed: () => Navigator.of(context).pop(),
         ),
-        title: const Text(
-          'Registrar operación',
+        title: Text(
+          editing == null ? 'Registrar operación' : 'Editar operación',
           style: AppTextStyles.bodyStrong,
         ),
+        actions: [
+          if (editing != null)
+            IconButton(
+              tooltip: 'Eliminar',
+              icon: const Icon(Icons.delete_outline),
+              color: AppColors.negative,
+              onPressed: _saving ? null : () => _delete(editing),
+            ),
+        ],
       ),
       body: GestureDetector(
         onTap: () => FocusScope.of(context).unfocus(),
@@ -171,9 +238,11 @@ class _TransactionScreenState extends ConsumerState<TransactionScreen> {
                 children: [
                   FormRow(
                     label: 'Activo',
-                    onTap: _pickAsset,
+                    // The asset of a saved movement does not change.
+                    onTap: editing == null ? _pickAsset : null,
                     child: _AssetValue(
                       quote: quote,
+                      locked: editing != null,
                       logoOf: ref.watch(logoOfProvider),
                     ),
                   ),
@@ -218,16 +287,16 @@ class _TransactionScreenState extends ConsumerState<TransactionScreen> {
             if (type == MovementType.dividend)
               _padded(_dividendFields(currency))
             else
-              _padded(_tradeFields(type, currency, ctx)),
+              _padded(_tradeFields(type, currency, existing)),
             const SizedBox(height: AppSpacing.xl),
-            if (preview != null && candidate != null && ctx != null)
+            if (preview != null && candidate != null && cashBefore != null)
               _padded(
                 _Summary(
                   movement: candidate,
                   preview: preview,
                   currency: currency,
                   crypto: isCrypto,
-                  cashBefore: ctx.cashIn(currency),
+                  cashBefore: cashBefore,
                 ),
               ),
             if (_saveError != null)
@@ -267,15 +336,23 @@ class _TransactionScreenState extends ConsumerState<TransactionScreen> {
               ),
             ),
             onPressed: canSave ? () => _save(type, pid, asset) : null,
-            child: Text('Registrar ${movementTypeLabel(type).toLowerCase()}'),
+            child: Text(
+              editing == null
+                  ? 'Registrar ${movementTypeLabel(type).toLowerCase()}'
+                  : 'Guardar cambios',
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _tradeFields(MovementType type, String currency, TradeContext? ctx) {
-    final held = ctx == null ? null : heldAt(ctx.movements, _date);
+  Widget _tradeFields(
+    MovementType type,
+    String currency,
+    List<AssetMovement>? existing,
+  ) {
+    final held = existing == null ? null : heldAt(existing, _date);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -342,26 +419,44 @@ class _TransactionScreenState extends ConsumerState<TransactionScreen> {
     );
   }
 
+  /// Gross and tax are typed; the net (what enters cash) is computed.
   Widget _dividendFields(String currency) {
-    return FormSection(
+    final gross = _parse(_gross);
+    final tax = _optional(_tax);
+    final tooMuchTax =
+        gross != null && tax != null && tax > Decimal.zero && tax >= gross;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FormRow(
-          label: 'Neto recibido',
-          child: NumberInput(
-            controller: _net,
-            suffix: currency,
-            onChanged: _refresh,
-          ),
+        FormSection(
+          children: [
+            FormRow(
+              label: 'Total bruto',
+              child: NumberInput(
+                controller: _gross,
+                suffix: currency,
+                onChanged: _refresh,
+              ),
+            ),
+            FormRow(
+              label: 'Impuesto retenido',
+              child: NumberInput(
+                controller: _tax,
+                suffix: currency,
+                onChanged: _refresh,
+              ),
+            ),
+            _noteRow(),
+          ],
         ),
-        FormRow(
-          label: 'Impuesto retenido',
-          child: NumberInput(
-            controller: _tax,
-            suffix: currency,
-            onChanged: _refresh,
+        if (tooMuchTax)
+          const Padding(
+            padding: EdgeInsets.only(top: AppSpacing.sm, left: AppSpacing.xs),
+            child: Text(
+              'El impuesto debe ser menor que el bruto.',
+              style: TextStyle(color: AppColors.negative),
+            ),
           ),
-        ),
-        _noteRow(),
       ],
     );
   }
@@ -404,9 +499,11 @@ class _TransactionScreenState extends ConsumerState<TransactionScreen> {
   AssetMovement? _buildMovement(MovementType type, String pid, String id) {
     final note = _note.text.trim().isEmpty ? null : _note.text.trim();
     if (type == MovementType.dividend) {
-      final net = _parse(_net);
+      final gross = _parse(_gross);
       final tax = _optional(_tax);
-      if (net == null || net <= Decimal.zero || tax == null) return null;
+      if (gross == null || tax == null) return null;
+      final net = gross - tax;
+      if (net <= Decimal.zero) return null;
       return AssetMovement.dividend(
         id: id,
         portfolioId: pid,
@@ -447,15 +544,23 @@ class _TransactionScreenState extends ConsumerState<TransactionScreen> {
 
   Future<void> _save(MovementType type, String? pid, Asset? asset) async {
     if (pid == null || asset == null) return;
+    final editing = _editing?.movement;
     final movement = _buildMovement(
       type,
       pid,
-      'user-${DateTime.now().microsecondsSinceEpoch}',
+      editing?.id ?? 'user-${DateTime.now().microsecondsSinceEpoch}',
     );
     if (movement == null) return;
     setState(() => _saving = true);
+    final repo = ref.read(portfolioRepositoryProvider);
     try {
-      await ref.read(portfolioRepositoryProvider).addMovement(asset, movement);
+      if (editing != null) {
+        await repo.updateMovement(asset, movement);
+        invalidatePortfolioData(ref);
+        if (mounted) Navigator.of(context).pop(EditOutcome.saved);
+        return;
+      }
+      await repo.addMovement(asset, movement);
       invalidatePortfolioData(ref);
       // A new asset starts being tracked: fetch its price (and, for crypto,
       // its history) without waiting for the next cycle.
@@ -467,6 +572,29 @@ class _TransactionScreenState extends ConsumerState<TransactionScreen> {
       setState(() {
         _saving = false;
         _saveError = 'No alcanza: tenías ${e.held}.';
+      });
+    }
+  }
+
+  Future<void> _delete(AssetMovement movement) async {
+    final ok = await confirmDelete(
+      context,
+      title: 'Eliminar ${movementTypeLabel(movement.type).toLowerCase()}',
+      message:
+          'Se recalculan la posición, el cash y el P&L. No se puede deshacer.',
+    );
+    if (!ok || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      await ref.read(portfolioRepositoryProvider).deleteMovement(movement.id);
+      invalidatePortfolioData(ref);
+      if (mounted) Navigator.of(context).pop(EditOutcome.deleted);
+    } on OversellException catch (e) {
+      setState(() {
+        _saving = false;
+        _saveError =
+            'No se puede eliminar: una venta posterior quedaría sin '
+            'suficientes (habría ${e.held}).';
       });
     }
   }
@@ -484,41 +612,28 @@ class _TransactionScreenState extends ConsumerState<TransactionScreen> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _date,
-      firstDate: DateTime(2000),
-      lastDate: DateTime.now(),
-    );
+    final picked = await showWheelDatePicker(context, initial: _date);
     if (picked == null) return;
     // Keep the chosen time; only the day changes.
-    final at = DateTime(
-      picked.year,
-      picked.month,
-      picked.day,
-      _date.hour,
-      _date.minute,
+    _setDate(
+      DateTime(picked.year, picked.month, picked.day, _date.hour, _date.minute),
     );
-    final now = DateTime.now();
-    // Today at a later hour would be a movement in the future.
-    setState(() => _date = at.isAfter(now) ? now : at);
   }
 
   Future<void> _pickTime() async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(_date),
+    final picked = await showWheelTimePicker(
+      context,
+      initial: TimeOfDay.fromDateTime(_date),
     );
     if (picked == null) return;
-    final at = DateTime(
-      _date.year,
-      _date.month,
-      _date.day,
-      picked.hour,
-      picked.minute,
+    _setDate(
+      DateTime(_date.year, _date.month, _date.day, picked.hour, picked.minute),
     );
+  }
+
+  /// Today at a later hour would be a movement in the future: capped at now.
+  void _setDate(DateTime at) {
     final now = DateTime.now();
-    // Today at a later hour would be a movement in the future.
     setState(() => _date = at.isAfter(now) ? now : at);
   }
 
@@ -544,8 +659,15 @@ class _TransactionScreenState extends ConsumerState<TransactionScreen> {
 }
 
 class _AssetValue extends StatelessWidget {
-  const _AssetValue({required this.quote, required this.logoOf});
+  const _AssetValue({
+    required this.quote,
+    required this.logoOf,
+    this.locked = false,
+  });
   final AssetQuote? quote;
+
+  /// No chevron: the asset cannot be changed.
+  final bool locked;
   final AssetLogo? Function(Asset) logoOf;
 
   @override
@@ -564,7 +686,8 @@ class _AssetValue extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
         ),
-        const Icon(Icons.chevron_right, color: AppColors.textTertiary),
+        if (!locked)
+          const Icon(Icons.chevron_right, color: AppColors.textTertiary),
       ],
     );
   }

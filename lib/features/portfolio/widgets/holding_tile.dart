@@ -7,7 +7,9 @@ import '../../../core/widgets/change_badge.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../domain/models/models.dart';
 
-/// One row of a holdings list. Meant to be reused in Search and Asset detail.
+/// One row of a holdings list: ticker, quantity | price, market value, what
+/// the position made over the selected range and the stock's move over it
+/// (both against the average cost with "ALL").
 class HoldingTile extends StatelessWidget {
   const HoldingTile({super.key, required this.holding, this.logo, this.onTap});
 
@@ -18,9 +20,14 @@ class HoldingTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final h = holding;
-    final unit = h.asset.kind == AssetKind.crypto ? ' ${h.asset.symbol}' : '';
-    final subtitle =
-        '${formatQuantity(h.quantity)}$unit × ${formatPrice(h.price, h.asset.currency, crypto: h.asset.market == Market.crypto)}';
+    final price = formatPrice(
+      h.price,
+      h.asset.currency,
+      crypto: h.asset.market == Market.crypto,
+    );
+    final color = changeColor(h.changeUsd);
+    // The stock's move and the position's result can differ in sign.
+    final pctColor = changeColor(h.changePct);
 
     return InkWell(
       onTap: onTap,
@@ -35,23 +42,10 @@ class HoldingTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Text(h.asset.symbol, style: AppTextStyles.bodyStrong),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Text(
-                          h.asset.name,
-                          style: AppTextStyles.caption,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
+                  Text(h.asset.symbol, style: AppTextStyles.bodyStrong),
                   const SizedBox(height: 2),
                   Text(
-                    subtitle,
+                    '${formatQuantity(h.quantity)} | $price',
                     style: AppTextStyles.caption,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -65,10 +59,37 @@ class HoldingTile extends StatelessWidget {
               children: [
                 MoneyText(h.marketValueUsd),
                 const SizedBox(height: 4),
-                ChangeBadge(
-                  pct: h.changePct,
-                  style: ChangeStyle.pill,
-                  fontSize: 12,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      formatSignedAmount(h.changeUsd),
+                      style: AppTextStyles.caption.copyWith(
+                        color: color,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: pctColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        formatPercent(h.changePct),
+                        style: TextStyle(
+                          color: pctColor,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

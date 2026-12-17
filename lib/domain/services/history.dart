@@ -123,6 +123,36 @@ class AssetTrack {
       !t.isBefore(now) ? current : (valueAt(prices, t) ?? current);
 }
 
+/// What one position made from [from] to [now], in the asset's currency:
+/// its value now, minus its value at [from], minus what was bought since,
+/// plus what was sold since (fees count as cost), plus the net dividends
+/// received since. A buy within the range counts from its own price, not
+/// from the price at [from]: bought at the year's low, the year shows a
+/// gain even if the stock is down since January. The dividends matter for
+/// funds like SGOV, whose price barely moves and pays out its return.
+Decimal positionChange(AssetTrack track, DateTime from, DateTime now) {
+  final startQty = heldAt(track.movements, from);
+  final startValue = startQty == Decimal.zero
+      ? Decimal.zero
+      : startQty * track.priceAt(from, now);
+  var bought = Decimal.zero;
+  var sold = Decimal.zero;
+  var dividends = Decimal.zero;
+  for (final m in track.movements) {
+    if (!m.occurredAt.isAfter(from) || m.occurredAt.isAfter(now)) continue;
+    switch (m.type) {
+      case MovementType.buy:
+        bought += m.quantity * m.unitPrice + m.fee;
+      case MovementType.sell:
+        sold += m.quantity * m.unitPrice - m.fee;
+      case MovementType.dividend:
+        dividends += m.netAmount;
+    }
+  }
+  final endValue = heldAt(track.movements, now) * track.current;
+  return endValue - startValue - bought + sold + dividends;
+}
+
 /// The value of a portfolio (or of several) at each time of [grid], in USD:
 /// every asset's quantity held at that time × its price then, plus the cash
 /// then. Also returns the deposits minus withdrawals up to each time.

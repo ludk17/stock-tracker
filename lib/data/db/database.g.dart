@@ -3366,6 +3366,206 @@ class SettingsCompanion extends UpdateCompanion<SettingRow> {
   }
 }
 
+class $WatchlistTable extends Watchlist
+    with TableInfo<$WatchlistTable, WatchlistRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $WatchlistTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _assetIdMeta = const VerificationMeta(
+    'assetId',
+  );
+  @override
+  late final GeneratedColumn<int> assetId = GeneratedColumn<int>(
+    'asset_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES assets (id)',
+    ),
+  );
+  static const VerificationMeta _addedAtMeta = const VerificationMeta(
+    'addedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> addedAt = GeneratedColumn<DateTime>(
+    'added_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [assetId, addedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'watchlist';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<WatchlistRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('asset_id')) {
+      context.handle(
+        _assetIdMeta,
+        assetId.isAcceptableOrUnknown(data['asset_id']!, _assetIdMeta),
+      );
+    }
+    if (data.containsKey('added_at')) {
+      context.handle(
+        _addedAtMeta,
+        addedAt.isAcceptableOrUnknown(data['added_at']!, _addedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_addedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {assetId};
+  @override
+  WatchlistRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return WatchlistRow(
+      assetId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}asset_id'],
+      )!,
+      addedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}added_at'],
+      )!,
+    );
+  }
+
+  @override
+  $WatchlistTable createAlias(String alias) {
+    return $WatchlistTable(attachedDatabase, alias);
+  }
+}
+
+class WatchlistRow extends DataClass implements Insertable<WatchlistRow> {
+  final int assetId;
+  final DateTime addedAt;
+  const WatchlistRow({required this.assetId, required this.addedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['asset_id'] = Variable<int>(assetId);
+    map['added_at'] = Variable<DateTime>(addedAt);
+    return map;
+  }
+
+  WatchlistCompanion toCompanion(bool nullToAbsent) {
+    return WatchlistCompanion(assetId: Value(assetId), addedAt: Value(addedAt));
+  }
+
+  factory WatchlistRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return WatchlistRow(
+      assetId: serializer.fromJson<int>(json['assetId']),
+      addedAt: serializer.fromJson<DateTime>(json['addedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'assetId': serializer.toJson<int>(assetId),
+      'addedAt': serializer.toJson<DateTime>(addedAt),
+    };
+  }
+
+  WatchlistRow copyWith({int? assetId, DateTime? addedAt}) => WatchlistRow(
+    assetId: assetId ?? this.assetId,
+    addedAt: addedAt ?? this.addedAt,
+  );
+  WatchlistRow copyWithCompanion(WatchlistCompanion data) {
+    return WatchlistRow(
+      assetId: data.assetId.present ? data.assetId.value : this.assetId,
+      addedAt: data.addedAt.present ? data.addedAt.value : this.addedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WatchlistRow(')
+          ..write('assetId: $assetId, ')
+          ..write('addedAt: $addedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(assetId, addedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is WatchlistRow &&
+          other.assetId == this.assetId &&
+          other.addedAt == this.addedAt);
+}
+
+class WatchlistCompanion extends UpdateCompanion<WatchlistRow> {
+  final Value<int> assetId;
+  final Value<DateTime> addedAt;
+  const WatchlistCompanion({
+    this.assetId = const Value.absent(),
+    this.addedAt = const Value.absent(),
+  });
+  WatchlistCompanion.insert({
+    this.assetId = const Value.absent(),
+    required DateTime addedAt,
+  }) : addedAt = Value(addedAt);
+  static Insertable<WatchlistRow> custom({
+    Expression<int>? assetId,
+    Expression<DateTime>? addedAt,
+  }) {
+    return RawValuesInsertable({
+      if (assetId != null) 'asset_id': assetId,
+      if (addedAt != null) 'added_at': addedAt,
+    });
+  }
+
+  WatchlistCompanion copyWith({Value<int>? assetId, Value<DateTime>? addedAt}) {
+    return WatchlistCompanion(
+      assetId: assetId ?? this.assetId,
+      addedAt: addedAt ?? this.addedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (assetId.present) {
+      map['asset_id'] = Variable<int>(assetId.value);
+    }
+    if (addedAt.present) {
+      map['added_at'] = Variable<DateTime>(addedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WatchlistCompanion(')
+          ..write('assetId: $assetId, ')
+          ..write('addedAt: $addedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -3377,6 +3577,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $PricePointsTable pricePoints = $PricePointsTable(this);
   late final $FxRatesTable fxRates = $FxRatesTable(this);
   late final $SettingsTable settings = $SettingsTable(this);
+  late final $WatchlistTable watchlist = $WatchlistTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3390,6 +3591,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     pricePoints,
     fxRates,
     settings,
+    watchlist,
   ];
 }
 
@@ -3934,6 +4136,24 @@ final class $$AssetsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$WatchlistTable, List<WatchlistRow>>
+  _watchlistRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.watchlist,
+    aliasName: 'assets__id__watchlist__asset_id',
+  );
+
+  $$WatchlistTableProcessedTableManager get watchlistRefs {
+    final manager = $$WatchlistTableTableManager(
+      $_db,
+      $_db.watchlist,
+    ).filter((f) => f.assetId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_watchlistRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$AssetsTableFilterComposer
@@ -4053,6 +4273,31 @@ class $$AssetsTableFilterComposer
           }) => $$PricePointsTableFilterComposer(
             $db: $db,
             $table: $db.pricePoints,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> watchlistRefs(
+    Expression<bool> Function($$WatchlistTableFilterComposer f) f,
+  ) {
+    final $$WatchlistTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.watchlist,
+      getReferencedColumn: (t) => t.assetId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WatchlistTableFilterComposer(
+            $db: $db,
+            $table: $db.watchlist,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -4222,6 +4467,31 @@ class $$AssetsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> watchlistRefs<T extends Object>(
+    Expression<T> Function($$WatchlistTableAnnotationComposer a) f,
+  ) {
+    final $$WatchlistTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.watchlist,
+      getReferencedColumn: (t) => t.assetId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WatchlistTableAnnotationComposer(
+            $db: $db,
+            $table: $db.watchlist,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$AssetsTableTableManager
@@ -4241,6 +4511,7 @@ class $$AssetsTableTableManager
             bool movementsRefs,
             bool priceQuotesRefs,
             bool pricePointsRefs,
+            bool watchlistRefs,
           })
         > {
   $$AssetsTableTableManager(_$AppDatabase db, $AssetsTable table)
@@ -4305,6 +4576,7 @@ class $$AssetsTableTableManager
                 movementsRefs = false,
                 priceQuotesRefs = false,
                 pricePointsRefs = false,
+                watchlistRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -4312,6 +4584,7 @@ class $$AssetsTableTableManager
                     if (movementsRefs) db.movements,
                     if (priceQuotesRefs) db.priceQuotes,
                     if (pricePointsRefs) db.pricePoints,
+                    if (watchlistRefs) db.watchlist,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -4379,6 +4652,27 @@ class $$AssetsTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (watchlistRefs)
+                        await $_getPrefetchedData<
+                          AssetRow,
+                          $AssetsTable,
+                          WatchlistRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AssetsTableReferences
+                              ._watchlistRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AssetsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).watchlistRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.assetId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -4403,6 +4697,7 @@ typedef $$AssetsTableProcessedTableManager =
         bool movementsRefs,
         bool priceQuotesRefs,
         bool pricePointsRefs,
+        bool watchlistRefs,
       })
     >;
 typedef $$MovementsTableCreateCompanionBuilder =
@@ -5995,6 +6290,252 @@ typedef $$SettingsTableProcessedTableManager =
       SettingRow,
       PrefetchHooks Function()
     >;
+typedef $$WatchlistTableCreateCompanionBuilder =
+    WatchlistCompanion Function({
+      Value<int> assetId,
+      required DateTime addedAt,
+    });
+typedef $$WatchlistTableUpdateCompanionBuilder =
+    WatchlistCompanion Function({Value<int> assetId, Value<DateTime> addedAt});
+
+final class $$WatchlistTableReferences
+    extends BaseReferences<_$AppDatabase, $WatchlistTable, WatchlistRow> {
+  $$WatchlistTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $AssetsTable _assetIdTable(_$AppDatabase db) =>
+      db.assets.createAlias('watchlist__asset_id__assets__id');
+
+  $$AssetsTableProcessedTableManager get assetId {
+    final $_column = $_itemColumn<int>('asset_id')!;
+
+    final manager = $$AssetsTableTableManager(
+      $_db,
+      $_db.assets,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_assetIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$WatchlistTableFilterComposer
+    extends Composer<_$AppDatabase, $WatchlistTable> {
+  $$WatchlistTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<DateTime> get addedAt => $composableBuilder(
+    column: $table.addedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$AssetsTableFilterComposer get assetId {
+    final $$AssetsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.assetId,
+      referencedTable: $db.assets,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AssetsTableFilterComposer(
+            $db: $db,
+            $table: $db.assets,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$WatchlistTableOrderingComposer
+    extends Composer<_$AppDatabase, $WatchlistTable> {
+  $$WatchlistTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<DateTime> get addedAt => $composableBuilder(
+    column: $table.addedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$AssetsTableOrderingComposer get assetId {
+    final $$AssetsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.assetId,
+      referencedTable: $db.assets,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AssetsTableOrderingComposer(
+            $db: $db,
+            $table: $db.assets,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$WatchlistTableAnnotationComposer
+    extends Composer<_$AppDatabase, $WatchlistTable> {
+  $$WatchlistTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<DateTime> get addedAt =>
+      $composableBuilder(column: $table.addedAt, builder: (column) => column);
+
+  $$AssetsTableAnnotationComposer get assetId {
+    final $$AssetsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.assetId,
+      referencedTable: $db.assets,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AssetsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.assets,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$WatchlistTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $WatchlistTable,
+          WatchlistRow,
+          $$WatchlistTableFilterComposer,
+          $$WatchlistTableOrderingComposer,
+          $$WatchlistTableAnnotationComposer,
+          $$WatchlistTableCreateCompanionBuilder,
+          $$WatchlistTableUpdateCompanionBuilder,
+          (WatchlistRow, $$WatchlistTableReferences),
+          WatchlistRow,
+          PrefetchHooks Function({bool assetId})
+        > {
+  $$WatchlistTableTableManager(_$AppDatabase db, $WatchlistTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$WatchlistTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$WatchlistTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$WatchlistTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> assetId = const Value.absent(),
+                Value<DateTime> addedAt = const Value.absent(),
+              }) => WatchlistCompanion(assetId: assetId, addedAt: addedAt),
+          createCompanionCallback:
+              ({
+                Value<int> assetId = const Value.absent(),
+                required DateTime addedAt,
+              }) =>
+                  WatchlistCompanion.insert(assetId: assetId, addedAt: addedAt),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$WatchlistTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({assetId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (assetId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.assetId,
+                                referencedTable: $$WatchlistTableReferences
+                                    ._assetIdTable(db),
+                                referencedColumn: $$WatchlistTableReferences
+                                    ._assetIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$WatchlistTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $WatchlistTable,
+      WatchlistRow,
+      $$WatchlistTableFilterComposer,
+      $$WatchlistTableOrderingComposer,
+      $$WatchlistTableAnnotationComposer,
+      $$WatchlistTableCreateCompanionBuilder,
+      $$WatchlistTableUpdateCompanionBuilder,
+      (WatchlistRow, $$WatchlistTableReferences),
+      WatchlistRow,
+      PrefetchHooks Function({bool assetId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -6015,4 +6556,6 @@ class $AppDatabaseManager {
       $$FxRatesTableTableManager(_db, _db.fxRates);
   $$SettingsTableTableManager get settings =>
       $$SettingsTableTableManager(_db, _db.settings);
+  $$WatchlistTableTableManager get watchlist =>
+      $$WatchlistTableTableManager(_db, _db.watchlist);
 }

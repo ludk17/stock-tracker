@@ -51,6 +51,7 @@ List<Holding> mergeAndSortHoldings(Iterable<Holding> holdings) {
             price: h.price,
             marketValueUsd: existing.marketValueUsd + h.marketValueUsd,
             changePct: h.changePct,
+            changeUsd: existing.changeUsd + h.changeUsd,
           );
   }
   return byAsset.values.toList()

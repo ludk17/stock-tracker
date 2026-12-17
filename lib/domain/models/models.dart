@@ -102,13 +102,14 @@ class CashBalance {
 
 /// A position as shown in a list, already valued in USD.
 class Holding {
-  const Holding({
+  Holding({
     required this.asset,
     required this.quantity,
     required this.price,
     required this.marketValueUsd,
     required this.changePct,
-  });
+    Decimal? changeUsd,
+  }) : changeUsd = changeUsd ?? Decimal.zero;
 
   final Asset asset;
   final Decimal quantity;
@@ -117,8 +118,37 @@ class Holding {
   final Decimal price;
   final Decimal marketValueUsd;
 
-  /// Change over the selected range, as a fraction (0.012 = +1.2%).
+  /// The price's change over the selected range, as a fraction (0.012 =
+  /// +1.2%); with "ALL", the gain against the average cost.
   final Decimal changePct;
+
+  /// What the position gained or lost over the range, buys counted from
+  /// their own price; with "ALL", against the average cost. It can differ
+  /// in sign from [changePct]: bought at the year's low, a stock down 20%
+  /// YTD is still a gain.
+  final Decimal changeUsd;
+}
+
+/// A favorite (R-34): an asset followed without being held, with its last
+/// price and the day's change.
+class WatchItem {
+  const WatchItem({
+    required this.asset,
+    required this.price,
+    required this.dayChangePct,
+    this.quotedAt,
+  });
+
+  final Asset asset;
+
+  /// Last known price, in the asset's own currency.
+  final Decimal price;
+
+  /// Change against the previous close, as a fraction (0.012 = +1.2%).
+  final Decimal dayChangePct;
+
+  /// When the price was set at the market; null if it has none yet.
+  final DateTime? quotedAt;
 }
 
 /// Everything the Portfolio screen needs for one scope and one range.
@@ -172,16 +202,20 @@ class Quote {
 
 enum FxSource { bcrp, manual }
 
-/// Soles per dollar on [date].
+/// Soles per dollar on [date]. [fetchedAt] is when it was last downloaded
+/// or typed; the BCRP publishes with a lag, so it is usually later than
+/// [date].
 class FxRate {
   const FxRate({
     required this.usdPen,
     required this.date,
     required this.source,
+    this.fetchedAt,
   });
   final Decimal usdPen;
   final DateTime date;
   final FxSource source;
+  final DateTime? fetchedAt;
 }
 
 /// A downloaded logo. [onDark] marks a light logo on a transparent

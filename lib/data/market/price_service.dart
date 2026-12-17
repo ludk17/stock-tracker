@@ -74,6 +74,33 @@ class PriceService {
     return RefreshResult(updated: updated, errors: errors);
   }
 
+  /// Fetches the price of one asset now, held or not (the pull-to-refresh
+  /// of its detail), and backfills its chart if it is a coin.
+  Future<RefreshResult> refreshAsset(Asset asset) async {
+    final now = _now();
+    final provider = providers
+        .where((p) => p.market == asset.market)
+        .firstOrNull;
+    if (provider == null) return const RefreshResult(updated: 0, errors: {});
+    final errors = <Market, String>{};
+    var updated = 0;
+    try {
+      final q = (await provider.quotes([asset]))[asset.id];
+      if (q == null) {
+        errors[asset.market] = 'El activo no tiene precio en el proveedor';
+      } else {
+        await store.saveQuote(asset, q, now);
+        updated = 1;
+      }
+    } on ProviderException catch (e) {
+      errors[asset.market] = e.message;
+    } catch (_) {
+      errors[asset.market] = 'No se pudo actualizar el precio';
+    }
+    await _backfillCrypto([asset]);
+    return RefreshResult(updated: updated, errors: errors);
+  }
+
   /// Saves CoinGecko's history of each held coin once: hourly for the last
   /// 30 days and daily for the last year. Failures are retried on the next
   /// refresh.
@@ -130,11 +157,15 @@ class FxService {
   }
 
   /// The refresh button. Throws [ProviderException] on failure.
-  Future<FxRate> fetchNow() async {
+  Future<FxFetch> fetchNow() async {
     final now = _now();
+    final before = await store.latestFx();
     final rate = await provider.latest(now);
     await store.saveFx(rate, now);
-    return rate;
+    return FxFetch(
+      rate: rate,
+      newer: before == null || rate.date.isAfter(before.date),
+    );
   }
 
   /// A rate typed by the user; it wins until a newer BCRP date arrives.
@@ -149,4 +180,13 @@ class FxService {
   static String _day(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-'
       '${d.day.toString().padLeft(2, '0')}';
+}
+
+/// What the refresh button got: the BCRP's latest rate, and whether its
+/// date is later than the rate in use before. The BCRP publishes with a
+/// lag, so a refresh often brings the same date again.
+class FxFetch {
+  const FxFetch({required this.rate, required this.newer});
+  final FxRate rate;
+  final bool newer;
 }

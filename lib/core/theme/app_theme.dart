@@ -15,6 +15,9 @@ abstract final class AppColors {
   static const accent = Color(0xFF8AA4FF);
   static const positive = Color(0xFF3DD68C);
   static const negative = Color(0xFFFF6B6B);
+
+  /// The star of a favorite.
+  static const favorite = Color(0xFFF5A524);
   static const neutral = textSecondary;
 
   // Market tints, used by avatars.
@@ -115,6 +118,10 @@ ThemeData buildAppTheme() {
               : AppColors.textTertiary,
         ),
       ),
+    ),
+    // Placeholders in grey, so they never read as typed text.
+    inputDecorationTheme: const InputDecorationTheme(
+      hintStyle: TextStyle(color: AppColors.textTertiary),
     ),
     progressIndicatorTheme: const ProgressIndicatorThemeData(
       color: AppColors.accent,

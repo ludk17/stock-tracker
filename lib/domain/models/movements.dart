@@ -175,8 +175,9 @@ class PositionSummary {
   /// Tax withheld on dividends.
   final Decimal dividendTax;
 
-  /// Unrealized + realized. Dividends are shown on their own.
-  Decimal get totalGain => unrealized + realized;
+  /// Total return: unrealized + realized + net dividends (the tax withheld
+  /// never reached the portfolio).
+  Decimal get totalGain => unrealized + realized + dividendsNet;
 
   /// [totalGain] over [totalInvested].
   Decimal get totalGainPct => totalInvested == Decimal.zero

@@ -6,7 +6,7 @@ App móvil de uso personal, hecha en Flutter, para registrar compras y ventas de
 
 - **R-01** Es una app móvil en Flutter, con un único usuario y sin login ni nube. Todos los datos se guardan en el teléfono.
 - **R-02** Solo tiene modo oscuro: no hay tema claro ni selector de tema.
-- **R-03** Los datos se guardan en SQLite local. Se pueden respaldar exportando el archivo de la base de datos o un CSV, y restaurar desde ese respaldo.
+- **R-03** Los datos se guardan en SQLite local. Se pueden respaldar a un archivo JSON (D-11), guardado donde el usuario elija, y restaurar desde ese respaldo. Exportar a CSV va aparte (R-80).
 - **R-04** Las API keys de los proveedores de precios se ingresan en una pantalla de Ajustes y se guardan en almacenamiento seguro (Keychain en iOS, Keystore en Android). No van dentro del código.
 - **R-05** Mercados de la v1: **EE. UU.** (acciones y ETF), **BVL** (Bolsa de Valores de Lima) y **cripto**.
 
@@ -29,7 +29,7 @@ App móvil de uso personal, hecha en Flutter, para registrar compras y ventas de
 - **R-21** Cada portafolio lleva un **saldo de cash por moneda**: puede tener USD y PEN a la vez.
 - **R-22** El cash se calcula a partir de todos los movimientos (depósitos, retiros, compras, ventas, comisiones, dividendos netos y cambios de moneda). No se guarda como un saldo editable a mano.
 - **R-23** Registrar un **cambio de moneda** dentro de un portafolio, por ejemplo vender PEN y recibir USD al tipo de cambio que te dieron.
-- **R-24** Historial de movimientos con filtros por tipo, moneda y rango de fechas.
+- **R-24** Historial de todos los movimientos (operaciones y cash), del más reciente al más antiguo, con filtros por portafolio, tipo, moneda, activo y rango de fechas.
 - **R-25** Avisar (sin bloquear) si una operación deja el cash en negativo.
 - **R-26** *(Opcional)* Transferir cash entre portafolios.
 
@@ -39,6 +39,7 @@ App móvil de uso personal, hecha en Flutter, para registrar compras y ventas de
 - **R-31** El resultado muestra el ticker, el nombre, el tipo, el mercado, la moneda y el precio actual.
 - **R-32** Los activos ya usados se guardan localmente.
 - **R-33** Se puede dar de alta un activo a mano (ticker, nombre, mercado y moneda) cuando la API no lo encuentra. Es probable que haga falta para algunos valores de la BVL.
+- **R-34** Favoritos: una lista de activos que no se tienen pero se quieren seguir, con su precio y la variación del día. Se agregan desde el buscador de la pestaña Favoritos o con la estrella del detalle de un activo, y se quitan con la estrella o deslizando la fila. Sus precios se refrescan igual que los de las posiciones (cada 60 s y a mano). Entran en el respaldo (D-12).
 
 ## 6. Operaciones
 
@@ -75,7 +76,7 @@ App móvil de uso personal, hecha en Flutter, para registrar compras y ventas de
 
 ## 7. Dividendos
 
-- **R-50** Registrar un dividendo con: activo, portafolio, fecha de pago, moneda, **monto neto recibido** e **impuesto retenido**. El bruto se calcula como neto + impuesto.
+- **R-50** Registrar un dividendo con: activo, portafolio, fecha de pago, moneda, **total bruto** e **impuesto retenido**. El neto se calcula como bruto − impuesto (se guardan neto e impuesto).
 - **R-51** El dividendo neto suma al cash del portafolio, en su moneda.
 - **R-52** Ver los dividendos acumulados por activo, por portafolio y por año, mostrando bruto, impuesto y neto.
 - **R-53** *(Opcional)* Marcar un dividendo como reinvertido (DRIP), lo que genera una compra asociada.
@@ -118,7 +119,9 @@ App móvil de uso personal, hecha en Flutter, para registrar compras y ventas de
 
 ## 10. Datos
 
-- **R-80** Exportar operaciones, cash y dividendos a CSV.
+- **R-80** Exportar a CSV, en dos archivos:
+  - **Movimientos:** las operaciones, el cash y los dividendos.
+  - **Posiciones:** una foto de las posiciones al momento de exportar, del portafolio seleccionado o de todos. Hay una fila por activo y portafolio, con estas columnas: portafolio, tipo, mercado, ticker, moneda, cantidad, precio, fecha del precio, valor de mercado, costo promedio, costo total y P&L no realizado. Los montos van en la moneda del activo, y el valor de mercado se repite convertido a la moneda de visualización. El cash va como una fila por moneda y portafolio. Sirve para cuadrar contra el bróker y para la foto patrimonial de fin de año.
 - **R-81** *(Fase 2)* Importar desde CSV.
 - **R-82** Montos y cantidades con aritmética decimal exacta, nunca con double.
 
@@ -136,3 +139,5 @@ App móvil de uso personal, hecha en Flutter, para registrar compras y ventas de
 | D-08 | Fuente de precios de la BVL | ✅ Endpoint de dataondemand.bvl.com.pe, con respaldo de carga manual |
 | D-09 | Fuente del tipo de cambio | ✅ API del BCRP (SBS venta por defecto), con override manual |
 | D-10 | Tipo de cambio por defecto | ✅ SBS venta (`PD04640PD`), consultado automáticamente en la primera apertura del día y luego solo de forma manual |
+| D-11 | Formato del respaldo | ✅ JSON con los datos del usuario (portafolios, activos, movimientos, favoritos y ajustes que no son secretos), con montos como texto decimal exacto. Sin API keys ni cachés que se vuelven a descargar (precios, historial, logos, tipo de cambio). Restaurar reemplaza todo y no cambia nada si el archivo es inválido o deja una venta sin cantidad suficiente. El mismo formato servirá para los respaldos automáticos (#13) |
+| D-12 | Favoritos | ✅ Una sola lista (sin listas con nombre), en la pestaña Favoritos, que reemplaza a la pestaña Buscar. La variación del día se calcula contra el cierre anterior, como el "1D" de las posiciones. Un respaldo de antes de los favoritos se restaura sin ellos |

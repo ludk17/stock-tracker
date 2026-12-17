@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/models/models.dart';
 import '../../domain/models/movements.dart';
 import '../asset_detail/asset_detail_providers.dart';
+import '../movements/movements_providers.dart';
 import '../portfolio/portfolio_providers.dart';
 
 /// What the transaction form needs to preview a movement.
@@ -49,4 +50,5 @@ void invalidatePortfolioData(WidgetRef ref) {
   ref.invalidate(assetDetailProvider);
   ref.invalidate(tradeContextProvider);
   ref.invalidate(portfolioCashProvider);
+  ref.invalidate(movementHistoryProvider);
 }

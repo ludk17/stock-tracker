@@ -109,6 +109,17 @@ class FxRates extends Table {
   Set<Column> get primaryKey => {base, quote, rateDate};
 }
 
+/// The favorites (R-34): assets followed without being held. Their prices
+/// refresh with the held ones.
+@DataClassName('WatchlistRow')
+class Watchlist extends Table {
+  IntColumn get assetId => integer().references(Assets, #id)();
+  DateTimeColumn get addedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {assetId};
+}
+
 @DataClassName('SettingRow')
 class Settings extends Table {
   TextColumn get key => text()();
@@ -143,6 +154,7 @@ class AssetLogos extends Table {
     PricePoints,
     FxRates,
     Settings,
+    Watchlist,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -155,7 +167,7 @@ class AppDatabase extends _$AppDatabase {
   static const defaultPortfolio = 'Principal';
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -179,6 +191,7 @@ class AppDatabase extends _$AppDatabase {
       // and downloaded again.
       if (from == 2) await m.deleteTable(assetLogos.actualTableName);
       if (from < 3) await m.createTable(assetLogos);
+      if (from < 4) await m.createTable(watchlist);
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');

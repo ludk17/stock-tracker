@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:decimal/decimal.dart';
+import 'package:flutter/foundation.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,13 +11,16 @@ import '../../core/format/formatters.dart';
 import '../../core/format/labels.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/form_rows.dart';
+import '../../data/backup/backup_service.dart';
 import '../../data/import/delta_csv.dart';
 import '../../data/import/delta_importer.dart';
 import '../../data/settings/api_key_store.dart';
 import '../../domain/models/models.dart';
 import '../../domain/services/position_engine.dart';
 import '../market/market_data_providers.dart';
+import '../movements/movements_providers.dart';
 import '../portfolio/portfolio_providers.dart';
+import '../transaction/transaction_providers.dart';
 import 'settings_providers.dart';
 
 /// Ajustes: price refresh, exchange rate and the providers' API keys.
@@ -85,6 +89,30 @@ class SettingsScreen extends ConsumerWidget {
           title: 'Datos',
           children: [
             FormRow(
+              label: 'Crear respaldo',
+              helper: const Text(
+                'Portafolios y movimientos, sin API keys',
+                style: AppTextStyles.caption,
+              ),
+              onTap: () => _backup(context, ref),
+              child: const Icon(
+                Icons.save_alt_outlined,
+                color: AppColors.accent,
+              ),
+            ),
+            FormRow(
+              label: 'Restaurar respaldo',
+              helper: const Text(
+                'Reemplaza todos los datos actuales',
+                style: AppTextStyles.caption,
+              ),
+              onTap: () => _restore(context, ref),
+              child: const Icon(
+                Icons.settings_backup_restore,
+                color: AppColors.accent,
+              ),
+            ),
+            FormRow(
               label: 'Importar CSV de Delta',
               helper: const Text(
                 'Todo a un portafolio; por defecto, Principal',
@@ -101,6 +129,83 @@ class SettingsScreen extends ConsumerWidget {
       ],
     ),
   );
+
+  static void _say(ScaffoldMessengerState messenger, String text) => messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppColors.surfaceHigh,
+        content: Text(text, style: AppTextStyles.body),
+      ),
+    );
+
+  /// Saves the backup wherever the user picks (Archivos, iCloud Drive,
+  /// Google Drive…).
+  Future<void> _backup(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final service = ref.read(backupServiceProvider);
+    try {
+      final json = await service.export();
+      final saved = await FilePicker.saveFile(
+        fileName: service.fileName(),
+        bytes: Uint8List.fromList(utf8.encode(json)),
+        mimeType: 'application/json',
+        dialogTitle: 'Guardar respaldo',
+      );
+      if (saved != null) _say(messenger, 'Respaldo guardado');
+    } catch (e) {
+      _say(messenger, 'No se pudo guardar el respaldo: $e');
+    }
+  }
+
+  /// Replaces every portfolio and movement with a backup's, after showing
+  /// what it holds and asking.
+  Future<void> _restore(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final service = ref.read(backupServiceProvider);
+    final file = await FilePicker.pickFile(dialogTitle: 'Elegir respaldo');
+    if (file == null) return;
+    final BackupPreview backup;
+    try {
+      backup = service.read(
+        utf8.decode(await file.readAsBytes(), allowMalformed: true),
+      );
+    } on BackupFormatException catch (e) {
+      _say(messenger, 'No se pudo leer el respaldo: $e');
+      return;
+    }
+    if (!context.mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => _RestoreDialog(backup: backup, fileName: file.name),
+    );
+    if (ok != true) return;
+    try {
+      await service.restore(backup);
+    } on OversellException catch (e) {
+      _say(
+        messenger,
+        'No se restauró nada: una venta supera lo que se tenía (${e.held}).',
+      );
+      return;
+    } catch (e) {
+      _say(messenger, 'No se restauró nada: $e');
+      return;
+    }
+    ref.read(selectedScopeProvider.notifier).select(const AllPortfolios());
+    ref.invalidate(portfoliosProvider);
+    ref.invalidate(movementHistoryProvider);
+    ref.invalidate(autoRefreshProvider);
+    invalidatePortfolioData(ref);
+    _say(messenger, 'Respaldo restaurado');
+    if (ref.read(marketSyncEnabledProvider)) {
+      // The history first: Ajustes must not keep saying "al día" from the
+      // run before the restore while the prices load.
+      unawaited(ref.read(historySyncProvider.notifier).run(again: true));
+      await ref.read(marketRefreshProvider.notifier).refresh(force: true);
+    }
+  }
 
   Future<void> _importDelta(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -198,8 +303,7 @@ class _FxSectionState extends ConsumerState<_FxSection> {
               helper: Text(
                 rate == null
                     ? 'Toca Actualizar o ingrésalo a mano'
-                    : '${rate.source == FxSource.bcrp ? 'BCRP, SBS venta' : 'Manual'}'
-                          ' · ${formatDate(rate.date)}',
+                    : _fxHelper(rate),
                 style: AppTextStyles.caption,
               ),
               child: const SizedBox.shrink(),
@@ -236,13 +340,44 @@ class _FxSectionState extends ConsumerState<_FxSection> {
     );
   }
 
+  /// Source and date of the rate, plus when it was last checked: the BCRP
+  /// publishes with a lag, so the date alone looks stale after a refresh.
+  static String _fxHelper(FxRate rate) {
+    final bcrp = rate.source == FxSource.bcrp;
+    final source = bcrp ? 'BCRP, SBS venta' : 'Manual';
+    final fetched = rate.fetchedAt;
+    if (!bcrp || fetched == null) return '$source · ${formatDate(rate.date)}';
+    return '$source · ${formatDate(rate.date)}\n'
+        'Consultado ${_whenChecked(fetched, DateTime.now())}';
+  }
+
+  static String _whenChecked(DateTime t, DateTime now) =>
+      DateUtils.isSameDay(t, now) ? 'hoy, ${formatTime(t)}' : formatDateTime(t);
+
   Future<void> _fetch() async {
+    final messenger = ScaffoldMessenger.of(context);
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await ref.read(marketRefreshProvider.notifier).fetchFx();
+      final result = await ref.read(marketRefreshProvider.notifier).fetchFx();
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: AppColors.surfaceHigh,
+            content: Text(
+              result.newer
+                  ? 'Tipo de cambio actualizado: S/ ${result.rate.usdPen} '
+                        '(${formatDate(result.rate.date)})'
+                  : 'El BCRP aún no publica un tipo más reciente '
+                        '(último: ${formatDate(result.rate.date)})',
+              style: AppTextStyles.body,
+            ),
+          ),
+        );
     } catch (e) {
       _error = '$e';
     }
@@ -410,6 +545,72 @@ class _KeyDialogState extends State<_KeyDialog> {
 
 /// Summary of a Delta import and the portfolio it goes to ("Principal" by
 /// default). Pops with the chosen portfolio id, or null when cancelled.
+class _RestoreDialog extends StatelessWidget {
+  const _RestoreDialog({required this.backup, required this.fileName});
+
+  final BackupPreview backup;
+  final String fileName;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget line(String text, {Color? color}) => Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Text(text, style: AppTextStyles.body.copyWith(color: color)),
+    );
+    final b = backup;
+    return AlertDialog(
+      backgroundColor: AppColors.surfaceHigh,
+      title: const Text('Restaurar respaldo', style: AppTextStyles.title),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            line(fileName),
+            line('Creado el ${formatDateTime(b.createdAt)}'),
+            line(
+              '${b.portfolios} '
+              '${b.portfolios == 1 ? 'portafolio' : 'portafolios'} · '
+              '${b.assets} ${b.assets == 1 ? 'activo' : 'activos'} · '
+              '${b.movements} '
+              '${b.movements == 1 ? 'movimiento' : 'movimientos'}',
+            ),
+            line(
+              'Reemplaza todos tus portafolios y movimientos actuales. '
+              'No se puede deshacer.',
+              color: AppColors.negative,
+            ),
+            line(
+              'Las API keys no van en el respaldo: se mantienen las de este '
+              'teléfono. Los precios y el historial se vuelven a descargar.',
+              color: AppColors.textSecondary,
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text(
+            'Cancelar',
+            style: TextStyle(color: AppColors.textSecondary),
+          ),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text(
+            'Restaurar',
+            style: TextStyle(
+              color: AppColors.negative,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _ImportDialog extends StatefulWidget {
   const _ImportDialog({required this.preview, required this.fileName});
 
